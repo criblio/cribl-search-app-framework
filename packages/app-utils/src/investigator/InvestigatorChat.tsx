@@ -20,17 +20,16 @@
  * that component directly and skip this shell entirely.
  *
  * Requires `@capra/core` (an optional peer dependency of this
- * package) for its Button and Modal components.
+ * package) for the conversation UI.
  */
 import {
   useCallback,
   useEffect,
   useRef,
   useState,
-  type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import { Button, Modal } from '@capra/core';
+import { AgentPrompt, Button, Conversation, EmptyState, Modal, RecommendedAction } from '@capra/core';
 import { runInvestigation, type LoopEvent } from '../agent-loop.js';
 import {
   isSessionExpiredError,
@@ -160,10 +159,11 @@ export function InvestigatorChat<S extends InvestigatorSeedBase = InvestigatorSe
   const [exporting, setExporting] = useState(false);
   const [exportedPng, setExportedPng] = useState<string | null>(null);
 
-  const transcriptRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const el = transcriptRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (transcript.length) {
+      const scroll = { block: 'end', container: 'nearest' } as const;
+      transcriptInnerRef.current?.scrollIntoView(scroll);
+    }
   }, [transcript]);
 
   // Approval gate: the loop calls this when it hits a tool call
@@ -304,13 +304,6 @@ export function InvestigatorChat<S extends InvestigatorSeedBase = InvestigatorSe
     [running, startInvestigation, enrichAndBuildPrompt],
   );
 
-  const handleComposerKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      submitFreeForm(composerText);
-    }
-  };
-
   const handleStop = () => {
     abortRef.current?.abort();
     setRunning(false);
@@ -353,70 +346,55 @@ export function InvestigatorChat<S extends InvestigatorSeedBase = InvestigatorSe
         <div className={s.headerActions}>
           {!isEmpty && !running && (
             <>
-              <button
-                className={s.btn}
-                onClick={() => void handleExportPng()}
-                disabled={exporting}
-                title="Save as PNG image"
-              >
+              <Button variant="secondary" size="sm" onClick={handleExportPng} disabled={exporting}>
                 {exporting ? 'Exporting...' : 'Export PNG'}
-              </button>
-            </>
-          )}
-          {running ? (
-            <Button variant="secondary" size="sm" appearance="danger" onClick={handleStop}>
-              Stop
-            </Button>
-          ) : (
-            !isEmpty && (
+              </Button>
               <Button variant="secondary" size="sm" onClick={handleNew}>
                 New investigation
               </Button>
-            )
+            </>
           )}
         </div>
       </div>
 
-      <div className={s.transcript} ref={transcriptRef}>
-        <div className={s.transcriptInner} ref={transcriptInnerRef}>
-          {isEmpty && !running ? (
-            <EmptyState
-              title={emptyStateTitle ?? title}
-              hint={emptyStateHint}
-              suggestions={emptyStateSuggestions}
-              onPick={submitFreeForm}
+      <div className={s.conversation}>
+        <Conversation
+          footer={
+            <AgentPrompt
+              aria-label="Investigation prompt"
+              placeholder="Ask me to investigate something..."
+              value={composerText}
+              onChange={setComposerText}
+              state={running ? 'processing' : 'default'}
+              disabled={running}
+              onSubmit={running ? handleStop : submitFreeForm}
             />
-          ) : (
-            <InvestigatorTranscript
-              entries={transcript}
-              renderToolCard={renderToolCard}
-              running={running}
-              onApprove={(id) => resolveApproval(id, true)}
-              onSkip={(id) => resolveApproval(id, false)}
-            />
-          )}
-        </div>
-      </div>
-
-      <div className={s.composer}>
-        <div className={s.composerInner}>
-          <textarea
-            className={s.composerTextarea}
-            placeholder="Ask me to investigate something..."
-            value={composerText}
-            onChange={(e) => setComposerText(e.target.value)}
-            onKeyDown={handleComposerKey}
-            disabled={running}
-            rows={1}
-          />
-          <button
-            className={s.composerSend}
-            onClick={() => submitFreeForm(composerText)}
-            disabled={running || !composerText.trim()}
-          >
-            Send
-          </button>
-        </div>
+          }
+        >
+          <div className={s.transcriptInner} ref={transcriptInnerRef}>
+            {isEmpty && !running ? (
+              <EmptyState title={emptyStateTitle ?? title} description={emptyStateHint}>
+                {emptyStateSuggestions.length > 0 && (
+                  <div className={s.suggestions}>
+                    {emptyStateSuggestions.map((question) => (
+                      <RecommendedAction key={question} onClick={() => submitFreeForm(question)}>
+                        {question}
+                      </RecommendedAction>
+                    ))}
+                  </div>
+                )}
+              </EmptyState>
+            ) : (
+              <InvestigatorTranscript
+                entries={transcript}
+                renderToolCard={renderToolCard}
+                running={running}
+                onApprove={(id) => resolveApproval(id, true)}
+                onSkip={(id) => resolveApproval(id, false)}
+              />
+            )}
+          </div>
+        </Conversation>
       </div>
 
       <Modal
@@ -436,36 +414,3 @@ export function InvestigatorChat<S extends InvestigatorSeedBase = InvestigatorSe
     </div>
   );
 }
-
-// ─────────────────────────────────────────────────────────────────
-// Sub-components
-// ─────────────────────────────────────────────────────────────────
-
-function EmptyState({
-  title,
-  hint,
-  suggestions,
-  onPick,
-}: {
-  title: string;
-  hint: string;
-  suggestions: string[];
-  onPick: (prompt: string) => void;
-}) {
-  return (
-    <div className={s.emptyState}>
-      <div className={s.emptyTitle}>{title}</div>
-      <div className={s.emptyHint}>{hint}</div>
-      {suggestions.length > 0 && (
-        <div className={s.suggestions}>
-          {suggestions.map((sg) => (
-            <Button key={sg} variant="tertiary" size="sm" FORCE__className={s.suggestion} onClick={() => onPick(sg)}>
-              {sg}
-            </Button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-

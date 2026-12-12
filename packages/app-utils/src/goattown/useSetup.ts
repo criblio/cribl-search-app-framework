@@ -35,7 +35,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppConfigurationScope } from '@criblio/agent-protocol';
-import { KvError, kvGetJson, kvPutJson, kvPutText } from '../kv.js';
+import { KvError, kvGetJson, kvPutJson, kvPutSecret } from '../kv.js';
 import { GoatTownClient } from './client.js';
 import { SessionDiagnostics, type DiagnosticSnapshot } from './diagnostics.js';
 import { GoatTownError } from './errors.js';
@@ -341,7 +341,7 @@ export function useSetup(options: UseSetupOptions): UseSetupResult {
     // Write-only. The proxy reads this key server-side via
     // proxies.yml headers.inject; nothing here reads it back, and the
     // value never reaches an error message or a diagnostic.
-    await kvPutText(tokenKey, value);
+    await kvPutSecret(tokenKey, value);
     if (!alive.current) return;
     await verify(savedUrl || serviceUrl.trim(), status?.stagedRevisionId ?? null);
   }), [run, tokenKey, savedUrl, serviceUrl, status, verify]);

@@ -24,6 +24,8 @@ jobs:
       # rather than trusting alphabetical workspace order.
       - run: npm run build
       - run: npm test --workspaces --if-present
+      - run: npx playwright install --with-deps chromium --only-shell
+      - run: npm run test:ui
       - run: npm run typecheck --workspaces --if-present
       - run: npm run audit --workspaces --if-present
       # Guards the one rule a green build cannot see: a package published to

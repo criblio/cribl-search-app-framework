@@ -33,6 +33,9 @@ for (const path of classFiles) {
   const cssPath = path.replace(/\.classes\.js$/, '.css');
   if (!existsSync(cssPath)) fail(`${relative(dist, path)} has no matching CSS file`);
   const css = readFileSync(cssPath, 'utf8');
+  for (const [, name] of css.matchAll(/@(?:-webkit-)?keyframes\s+([\w-]+)/g)) {
+    if (!name.startsWith(values[0].split('__')[0] + '__')) fail(`unscoped keyframes ${name} in ${relative(dist, cssPath)}`);
+  }
   for (const value of values) {
     const owner = seen.get(value);
     if (owner) fail(`${value} is shared by ${owner} and ${relative(dist, path)}`);
@@ -46,11 +49,6 @@ for (const path of classFiles) {
 const investigatorJs = readFileSync(join(dist, 'investigator', 'InvestigatorChat.js'), 'utf8');
 if (!investigatorJs.includes("from './InvestigatorChat.classes.js'")) fail('InvestigatorChat does not import its generated class map');
 if (!investigatorJs.includes("import './InvestigatorChat.css'")) fail('InvestigatorChat does not load its generated CSS');
-const investigatorCss = readFileSync(join(dist, 'investigator', 'InvestigatorChat.css'), 'utf8');
-if (!investigatorCss.includes('@keyframes criblio-au-investigator-investigator-chat__bounce')) {
-  fail('InvestigatorChat keyframes are not scoped');
-}
-
 const provisioning = readFileSync(join(dist, 'ProvisioningPanel.classes.js'), 'utf8');
 for (const name of ['actionKind_create', 'summaryChip_noop']) {
   if (!provisioning.includes(`"${name}"`)) fail(`dynamic class ${name} is missing`);

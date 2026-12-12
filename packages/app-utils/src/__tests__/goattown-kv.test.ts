@@ -8,7 +8,7 @@
  * state the app then writes back over whatever was really stored.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { KvError, isLegacyMemberKey, kvGetJson, kvPutJson, kvPutText, memberKey, parseMemberKey } from '../kv.js';
+import { KvError, isLegacyMemberKey, kvGetJson, kvPutJson, kvPutSecret, kvPutText, memberKey, parseMemberKey } from '../kv.js';
 import { loadSettings, saveSettings, saveSettingsResult } from '../settings.js';
 
 const API = 'https://api.example/api/v1';
@@ -104,7 +104,8 @@ describe('writes check response.ok', () => {
 
   it('sends raw text for a credential without reading it back', async () => {
     const { urls, inits } = serve('', { status: 200 });
-    await kvPutText('credential', 'secret-token');
+    await kvPutSecret('credential', 'secret-token');
+    expect(urls).toEqual([`${API}/kvstore/credential?encrypted=true`]);
     expect(urls).toHaveLength(1);                      // write only, no read-back
     expect(inits[0].method).toBe('PUT');
     expect(new Headers(inits[0].headers).get('content-type')).toBe('text/plain');

@@ -1,19 +1,4 @@
-/**
- * Row-shaping helpers shared by every tool-result table.
- *
- * Deliberately free of any CSS import. `MetricsToolCard` and the
- * transcript are separate package entry points, and a module reachable
- * from two entry points is code-split into a shared chunk by esm.sh
- * rather than inlined into each bundle. That is harmless for JavaScript
- * — `agent-loop` and `agent` are already hoisted that way and load fine
- * — but fatal for a stylesheet, which comes back as a `.css.mjs` an
- * esbuild consumer parses as JavaScript and dies on the first rule.
- *
- * So the logic is shared here and the markup is not: each entry point
- * renders its own table against its own stylesheet. See
- * `scripts/check-css-build.mjs`, which fails the build if a stylesheet
- * ever becomes reachable from two entry points again.
- */
+/** Sparse result shaping for both Search and metrics previews. */
 
 /** Rows past this are summarized rather than rendered. The agent still
  *  receives all of them; the cap is about the human. */

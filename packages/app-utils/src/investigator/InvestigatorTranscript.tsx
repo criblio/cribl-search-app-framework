@@ -23,7 +23,7 @@
  * InvestigatorChat.module.css so both drivers stay pixel-identical.
  */
 import { useState, type ReactNode } from 'react';
-import { Button } from '@capra/core';
+import { Bubble, Button, Spinner } from '@capra/core';
 import type { LoopEvent } from '../agent-loop.js';
 import { isSessionExpiredError, type AgentToolCall } from '../agent.js';
 import type {
@@ -325,7 +325,7 @@ export function InvestigatorTranscript({
           onSkip={onSkip ?? noopApproval}
         />
       ))}
-      {running && <ThinkingIndicator />}
+      {running && <Spinner size="sm" title="Thinking…" />}
     </>
   );
 }
@@ -333,19 +333,6 @@ export function InvestigatorTranscript({
 // ─────────────────────────────────────────────────────────────────
 // Sub-components
 // ─────────────────────────────────────────────────────────────────
-
-function ThinkingIndicator() {
-  return (
-    <div className={s.thinking}>
-      <div className={s.thinkingDots}>
-        <span className={s.thinkingDot} />
-        <span className={s.thinkingDot} />
-        <span className={s.thinkingDot} />
-      </div>
-      Thinking…
-    </div>
-  );
-}
 
 function TranscriptRow({
   entry,
@@ -359,7 +346,7 @@ function TranscriptRow({
   onSkip: (callId: string) => void;
 }) {
   if (entry.kind === 'user') {
-    return <div className={s.userMessage}>{entry.content}</div>;
+    return <div className={s.userMessage}><Bubble side="end">{entry.content}</Bubble></div>;
   }
   if (entry.kind === 'assistant') {
     return (
@@ -572,15 +559,16 @@ function CodeCard({ ui }: { ui: CodeResultUi }) {
             ))}
           </pre>
           {(hidden > 0 || expanded) && (
-            <button
-              type="button"
-              className={s.codeToggle}
+            <Button
+              variant="tertiary"
+              size="sm"
+              aria-expanded={expanded}
               onClick={() => setExpanded((v) => !v)}
             >
               {expanded
                 ? 'Show less'
                 : `Show ${hidden} more line${hidden === 1 ? '' : 's'}`}
-            </button>
+            </Button>
           )}
         </>
       )}

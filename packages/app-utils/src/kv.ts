@@ -192,18 +192,20 @@ export async function kvPutJson(key: string, value: unknown, signal?: AbortSigna
   await kvPutText(key, JSON.stringify(value), signal);
 }
 
-/**
- * Write raw text.
- *
- * The credential path uses this. It is write-only by design: nothing here
- * reads a stored credential back, and no value — credential or not — is
- * ever put in a message, since a KV write failure is reported from the
- * status and content type alone.
- */
-export async function kvPutText(key: string, body: string, signal?: AbortSignal): Promise<void> {
+/** Store public text. Use kvPutSecret for proxy credentials. */
+export function kvPutText(key: string, body: string, signal?: AbortSignal): Promise<void> {
+  return writeText(key, body, false, signal);
+}
+
+export function kvPutSecret(key: string, body: string, signal?: AbortSignal): Promise<void> {
+  return writeText(key, body, true, signal);
+}
+
+async function writeText(key: string, body: string, encrypted: boolean, signal?: AbortSignal): Promise<void> {
   let response: Response;
   try {
-    response = await fetch(kvUrl(key), {
+    const url = kvUrl(key) + (encrypted ? '?encrypted=true' : '');
+    response = await fetch(url, {
       method: 'PUT',
       signal,
       headers: { 'content-type': 'text/plain' },
