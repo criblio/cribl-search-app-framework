@@ -1,6 +1,6 @@
 {
   "name": "@criblio/app-utils",
-  "version": "0.13.1",
+  "version": "0.13.2",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -32,6 +32,7 @@
     "./kv": "./dist/kv.js",
     "./dotenv": "./dist/dotenv.js",
     "./provisioner": "./dist/provisioner.js",
+    "./backend-state": "./dist/backend-state.js",
     "./backend-provisioner": "./dist/backend-provisioner.js",
     "./dataset-provisioner": "./dist/dataset-provisioner.js",
     "./cadence": "./dist/cadence.js",
