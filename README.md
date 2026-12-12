@@ -8,6 +8,7 @@ For metric queries, result types and response compatibility, see
 [Metrics queries in apps](docs/metrics.md).
 
 See [Capra components and browser tests](docs/capra.md) for UI changes.
+See [backend saved-search reconciliation](docs/backend-reconciliation.md) for lifecycle integrations.
 
 ## Quick start
 
