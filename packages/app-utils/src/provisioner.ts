@@ -174,6 +174,8 @@ export interface SavedSearchRow {
 interface SavedSearchListResponse {
   items?: SavedSearchRow[];
   count?: number;
+  offset?: number;
+  totalCount?: number;
 }
 
 /** Plan entry classified by what the reconciler needs to do. */
@@ -212,7 +214,10 @@ export function savedSearchesPath(id?: string): string {
 export async function listProvisioned(
   http: HttpClient,
   prefix: string,
+  options: { requireComplete?: boolean } = {},
 ): Promise<SavedSearchRow[]> {
+  const seen = new Set<string>();
+  let total: number | undefined;
   const out: SavedSearchRow[] = [];
   const pageSize = 200;
   let offset = 0;
@@ -220,15 +225,31 @@ export async function listProvisioned(
     const resp = (await http.get(
       `${savedSearchesPath()}?limit=${pageSize}&offset=${offset}`,
     )) as SavedSearchListResponse;
+    if (options.requireComplete) {
+      total ??= resp?.totalCount;
+      if (!Array.isArray(resp?.items) || resp.count !== resp.items.length ||
+          resp.offset !== offset || total === undefined || !Number.isSafeInteger(total) ||
+          resp.totalCount !== total || offset + resp.items.length > total ||
+          (resp.items.length === 0 && offset < total)) {
+        throw new Error('Incomplete or inconsistent saved-search inventory');
+      }
+    }
     const items = resp?.items ?? [];
     for (const row of items) {
+      if (options.requireComplete) {
+        if (typeof row?.id !== 'string' || !row.id || seen.has(row.id)) {
+          throw new Error('Invalid or duplicate saved-search ID in inventory');
+        }
+        seen.add(row.id);
+      }
       if (typeof row?.id === 'string' && row.id.startsWith(prefix)) {
         out.push(row);
       }
     }
-    if (items.length < pageSize) break;
     offset += items.length;
+    if (options.requireComplete ? offset === total : items.length < pageSize) return out;
   }
+  if (options.requireComplete) throw new Error('Saved-search inventory exceeds page limit');
   return out;
 }
 
@@ -267,7 +288,7 @@ export function diffProvisioned(
   return actions;
 }
 
-function isSameAsPlan(want: ProvisionedSearch, cur: SavedSearchRow): boolean {
+export function isSameAsPlan(want: ProvisionedSearch, cur: SavedSearchRow): boolean {
   if (want.name !== cur.name) return false;
   if (want.description !== cur.description) return false;
   if (want.query !== cur.query) return false;
@@ -331,11 +352,11 @@ export async function applyProvisioningPlan(
 async function executeAction(http: HttpClient, action: PlanAction): Promise<void> {
   switch (action.kind) {
     case 'create': {
-      await http.post(savedSearchesPath(), planToBody(action.want));
+      await http.post(savedSearchesPath(), savedSearchBody(action.want));
       return;
     }
     case 'update': {
-      await http.patch(savedSearchesPath(action.want.id), planToBody(action.want));
+      await http.patch(savedSearchesPath(action.want.id), savedSearchBody(action.want));
       return;
     }
     case 'delete': {
@@ -347,7 +368,7 @@ async function executeAction(http: HttpClient, action: PlanAction): Promise<void
   }
 }
 
-function planToBody(want: ProvisionedSearch): Record<string, unknown> {
+export function savedSearchBody(want: ProvisionedSearch): Record<string, unknown> {
   return {
     id: want.id,
     name: want.name,
