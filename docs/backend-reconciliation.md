@@ -29,3 +29,5 @@ The default `maxRequests` is 20 Search requests per invocation. Reserve separate
 On `pending`, load the current plan and receipts again on a later invocation. The helper always lists afresh. Only a clean pass returns `current`. The report describes the initial diff and lists successful checkpoints under `verified`.
 
 Errors stop the batch immediately. Inspect `BackendRequestError.status` and `retryAfter`, correct permission failures and respect rate limits before another pass. After an interrupted write, compare the live resource and the last verified receipt before approving any recovery.
+
+Use `@criblio/app-utils/backend-state` for `createStore`, `getCurrentDataset`, `setCurrentDataset` and `subscribeDataset` in query modules shared with a backend. These functions share the browser stores and keep React out of the backend bundle.
