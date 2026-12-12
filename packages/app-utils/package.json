@@ -108,7 +108,7 @@
     "react-dom": "^19.2.8",
     "react-router-dom": "^7.18.4",
     "typescript": "^6.0.3",
-    "vitest": "^3.2.7"
+    "vitest": "^4.1.12"
   },
   "scripts": {
     "test": "vitest run",
