@@ -1,3 +1,4 @@
+import { checkReadPolicy } from './read-policy.mjs';
 import { createHash } from 'node:crypto';
 import { access, readFile, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
@@ -97,6 +98,7 @@ async function preinstallCheck({
   requireEmptyProxies,
   expectedProxies,
   requireNoPolicies,
+  onlyGetPolicy,
 }) {
   const result = await apiJson({
     baseUrl,
@@ -123,6 +125,9 @@ async function preinstallCheck({
         differences.map((entry) => `  - ${entry}`).join('\n'),
       );
     }
+  }
+  if (onlyGetPolicy !== undefined) {
+    checkReadPolicy({ policies: item.policies }, onlyGetPolicy);
   }
   if (requireNoPolicies && hasEntries(item.policies ?? {})) {
     throw new Error(`Preinstall check found undeclared policies: ${JSON.stringify(item.policies)}`);
@@ -249,10 +254,14 @@ export async function deployApp({
   artifact,
   requireEmptyProxies = false,
   proxiesManifest,
+  onlyGetPolicy,
   requireNoPolicies = false,
   provision = true,
   dryRun = false,
 } = {}) {
+  if (requireNoPolicies && onlyGetPolicy !== undefined) {
+    throw new Error('--require-no-policies and --only-get-policy are mutually exclusive');
+  }
   if (requireEmptyProxies && proxiesManifest) {
     throw new Error('--require-empty-proxies and --proxies-manifest are mutually exclusive');
   }
@@ -284,7 +293,7 @@ export async function deployApp({
   try {
     // Inspection checks the pack identity against package.json, so it runs
     // against the bumped file before a dry run puts the original back.
-    await inspectPack(artifactPath, { root: rootDir, requireEmptyProxies, proxiesManifest });
+    await inspectPack(artifactPath, { root: rootDir, requireEmptyProxies, proxiesManifest, onlyGetPolicy });
   } finally {
     if (packageJsonBefore) {
       // A dry run leaves the checkout as it found it; the throwaway
@@ -339,6 +348,7 @@ export async function deployApp({
     requireEmptyProxies,
     expectedProxies,
     requireNoPolicies,
+    onlyGetPolicy,
   });
   const installed = await installUploadedPack({ baseUrl, token, source, pkg });
 

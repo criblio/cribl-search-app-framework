@@ -166,3 +166,32 @@ test('accepts the Cribl logo path but rejects stray files inside agents', async 
     await stray.cleanup();
   }
 });
+
+test('limits the pack to one literal, read-only grant', async t => {
+  const onlyGetPolicy = '/m/default_search/search/saved';
+  const valid = 'policies:\n  - object: ' + onlyGetPolicy + '\n    actions: [GET]\n';
+  for (const yaml of [valid, undefined, valid.replace('GET', 'GET, PATCH'), valid.replace('saved', 'saved/*'),
+    valid + '  - object: /other\n    actions: [GET]\n']) {
+    const fx = await archive({ extra: yaml ? { 'default/policies.yml': yaml } : {} });
+    t.after(fx.cleanup);
+    const inspecting = inspectPack(fx.artifact, { root: fx.root, onlyGetPolicy });
+    if (yaml === valid) await inspecting;
+    else await assert.rejects(inspecting, /Expected exactly one/);
+  }
+});
+
+test('stops before install if the server reports different grants', async t => {
+  const { deployApp } = await import('../src/deploy.mjs');
+  const onlyGetPolicy = '/search/saved';
+  const fx = await archive({ extra: {
+    'default/policies.yml': 'policies:\n  - object: /search/saved\n    actions: [GET]\n',
+  } });
+  t.after(fx.cleanup);
+  await writeFile(join(fx.root, '.env'), 'CRIBL_BASE_URL=https://example.invalid\nCRIBL_CLIENT_ID=test\nCRIBL_CLIENT_SECRET=test\n');
+  const replies = [{ access_token: 'test' }, { source: 'test' },
+    { items: [{ policies: [{ object: onlyGetPolicy, actions: ['GET', 'POST'] }] }] }];
+  const mock = t.mock.method(globalThis, 'fetch', async () => Response.json(replies.shift()));
+  await assert.rejects(deployApp({ root: fx.root, artifact: fx.artifact, onlyGetPolicy }), /exactly one GET/);
+  assert.equal(mock.mock.callCount(), 3);
+  await assert.rejects(deployApp({ requireNoPolicies: true, onlyGetPolicy }), /mutually exclusive/);
+});

@@ -1,6 +1,6 @@
 {
   "name": "@criblio/app-tooling",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "type": "module",
   "description": "App inspection, deployment, release, and security tooling for Cribl Apps",
   "exports": {
@@ -60,6 +60,9 @@
     "@playwright/test": {
       "optional": true
     }
+  },
+  "dependencies": {
+    "yaml": "^2.9.0"
   },
   "devDependencies": {
     "@types/node": "^24.13.3",
