@@ -9,6 +9,11 @@ For metric queries, result types and response compatibility, see
 
 ## Quick start
 
+Use Node 24. For a plain Cribl app, follow the
+[official Quick Start](https://docs.cribl.io/apps/quickstart/).
+Use this skeleton for the Search UI, provisioning and release tooling.
+
+
 ```bash
 # Clone the skeleton to start a new app
 cp -r skeleton/ ~/local/src/my-new-app/
@@ -31,12 +36,19 @@ resolved versions without installing packages, run
 Weekly dependency PRs keep the template current, and the scaffold CI job verifies
 its exact graph with `npm ci`, lint, TypeScript, build and packaging.
 
+For a CLI update, use `npm run upgrade:scaffold` from the repository root
+and review the output with `npm run check:scaffold-contract`. The Vite
+wrapper loads the installed CLI asset. Keep changes specific to Search
+outside the managed instruction blocks. See the
+[Builder Guide](https://docs.cribl.io/apps/builder-guide/) for migration
+and Live Preview steps.
+
 ## Packages
 
 | Package | Description |
 |---------|-------------|
 | `@criblio/app-utils` | Search jobs, KQL safety, OAuth, settings, containment, CSS tokens |
-| `@criblio/app-tooling` | Deterministic packaging, inspection, deployment, release evidence, security gates |
+| `@criblio/app-tooling` | Archive inspection, deployment, release evidence, security gates |
 | `@criblio/agent-protocol` | Wire protocol between a cell (server-side agent harness on celld) and its app UI — loop events, server frames, session statuses. No runtime deps. |
 | `@criblio/cell-workspace` | Cell source-code workspace: lazy tarball checkout into DO SQLite + read-only code tools (worker-native) |
 

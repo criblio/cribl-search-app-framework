@@ -1,13 +1,11 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { SCAFFOLD_SPEC_VERSION } from '@cribl/apps';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { inspectPack } from '../src/inspect.mjs';
 import { packageApp } from '../src/pack.mjs';
-
-const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 async function fixture() {
   const root = await mkdtemp(join(tmpdir(), 'cribl-app-tooling-'));
@@ -26,15 +24,18 @@ async function fixture() {
   return root;
 }
 
-test('package output is deterministic and contains only the app contract', async () => {
+test('compatibility API ships the official scaffold metadata and agent files', async () => {
   const root = await fixture();
   try {
+    const agent = join(root, 'config', 'agents', 'analyst');
+    await mkdir(agent, { recursive: true });
+    await writeFile(join(agent, 'agent.md'), 'Analyze metrics');
+    await writeFile(join(agent, 'agent.yml'), 'name: analyst');
     const artifact = await packageApp(root);
-    const first = await readFile(artifact);
-    await packageApp(root);
-    const second = await readFile(artifact);
-    assert.equal(digest(first), digest(second));
     const report = await inspectPack(artifact, { root, requireEmptyProxies: true });
+    assert.equal(report.manifest.cribl.createAppScriptVersion, SCAFFOLD_SPEC_VERSION);
+    assert.ok(report.files.includes('default/agents/analyst/agent.yml'));
+    assert.ok(report.files.includes('default/agents/analyst/agent.md'));
     assert.equal(report.manifest.name, 'fixture-app');
     assert.equal(report.manifest.version, '1.2.3');
     assert.equal('scripts' in report.manifest, false);

@@ -17,10 +17,10 @@ export interface AppPackStream {
   stdout: Readable;
 }
 
-/** Create a deterministic Cribl App tgz stream from an app root. */
+/** Create a Cribl App tgz stream from an app root. */
 export function createAppPack(options?: CreateAppPackOptions): Promise<AppPackStream>;
 
-/** Write one deterministic release candidate to `build/<name>-<version>.tgz`;
+/** Write one release candidate to `build/<name>-<version>.tgz`;
  * resolves to its path. */
 export function packageApp(root?: string): Promise<string>;
 

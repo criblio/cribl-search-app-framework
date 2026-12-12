@@ -3,42 +3,20 @@
 Use this skill when working on Cribl Search App packs (Vite + React
 + TypeScript apps that run inside the Cribl Search iframe).
 
-## Platform rules
+## Before changing the app
 
-### Fetch proxy
-The Cribl host wraps `window.fetch()` to:
-- Inject auth headers (your app never handles tokens)
-- Rewrite pack-scoped URLs to the correct API endpoint
-- Route external domain calls through `proxies.yml`
-- Apply a 30-second timeout
+Use the app's managed AGENTS.md and the [Builder Guide](https://docs.cribl.io/apps/builder-guide/)
+for the current runtime, Capra, permissions and packaging contract.
+Check the [API Reference](https://docs.cribl.io/cribl-as-code/api-reference/)
+and use `/m/default_search/search/` for Search. Treat the observations
+below as version-dependent. Reproduce them on the target workspace.
 
-### proxies.yml
-Every external domain your app calls must be declared in
-`config/proxies.yml` with path allowlists and header injection.
-Calls to undeclared domains return a JSON error, not a network error.
-
-### Globals
-- `window.CRIBL_API_URL` — full URL to `/api/v1` (injected by host)
-- `window.CRIBL_BASE_PATH` — React Router basename (e.g., `/app-ui/mypack/`)
-- `window.getCriblUser()` — memoized Promise of the signed-in member
-  (`{ id, username, email?, firstName?, lastName?, initials? }`). Call
-  once at startup. Identity only: **no roles or permissions**, and it
-  never leaves the browser (no signed token, and `proxies.yml` injection
-  can't assert a user), so it's for separating members' data — per-member
-  KV keys, an avatar — not for gating access. Let the API enforce that.
-
-### React Router
-Always use `basename={window.CRIBL_BASE_PATH}` on `<BrowserRouter>`.
-
-### Route conflicts
-Avoid `/settings` in pack routes — the Cribl host shell intercepts
-paths containing "settings".
-
-### KV store
-Pack-scoped key-value store at `CRIBL_API_URL + '/kvstore/...'`.
-- Use `content-type: text/plain` for PUT (JSON content-type causes
-  the value to be served back as `[object Object]`)
-- 404 on missing keys — normalize to `null`
+Store settings as text in app-scoped KV. Parse and validate on read,
+treat missing keys separately from permission or network failures, and
+wait for hydration before saving. Namespace member preferences by
+`getCriblUser()` ID. Write credentials individually with `?encrypted=true`.
+For proxy denials, compare the packaged manifest with App Settings →
+External API Access and organization policy before changing grants.
 
 ### Notification targets
 Product-level notification targets (Slack, PagerDuty, email, webhooks)
@@ -90,17 +68,6 @@ by ID — never ask users to paste webhook URLs into your app.
   windows, join via lookup. Don't try to pivot with `max(iff(...))`.
 - State machine in KQL: `case()` with `iff()` for conditional logic,
   `| lookup` for previous state, `| export to lookup` for persistence.
-
-## Sandboxed iframe constraints
-
-- **No `allow-downloads`** — can't trigger file downloads via
-  `<a download>`
-- **No `allow-popups`** — `window.open()` blocked
-- **CSP blocks `blob:` URLs for images** — use `data:` URLs instead
-- **Cross-origin frame access blocked** — don't use `html2canvas` or
-  libraries that traverse `window.parent`
-- **DOM-to-PNG**: use SVG foreignObject with inline styles. Clone the
-  DOM, inline all computed styles, serialize to SVG, render to canvas.
 
 ## Scheduled search patterns
 
@@ -366,22 +333,15 @@ children are clipped instead of crushing the axis.
 ## Testing patterns
 
 ### CI
-Run unit tests (Vitest), type checking (tsc --noEmit), and build
+Run unit tests (Vitest), type checking (tsc -b), and build
 on every push/PR via GitHub Actions.
 
 ### Playwright (e2e)
-Import the helpers from `@criblio/app-tooling/playwright`; copy the
-configs from the framework's `docs/testing.md`.
-- `installCriblHostGlobals(page, { ...criblCredentialsFromEnv(), appId })`
-  injects `CRIBL_BASE_PATH`, `CRIBL_API_URL`, and a Bearer token fetch
-  wrapper via `addInitScript` (without them: empty `#root`, 401s)
-- `const app = await gotoApp(page, appId)` returns the app iframe's
-  `FrameLocator`; route every locator through it — the top page is the
-  workspace shell
-- Can't navigate directly to sub-routes (the shell ignores the deep
-  path) — load the app first, then click nav links inside the frame
-- `loginSetup(page, { email, password, storageStatePath })` in
-  `tests/auth.setup.ts` handles the Auth0 two-step login
+Use the project's authenticated host helpers for deployed tests. Keep
+mock globals and token wrappers confined to test fixtures. Validate
+navigation inside the iframe and reload the public host link separately.
+Test downloads and new tabs in the target browser. Fetch external images
+through the proxy for canvas use. Avoid traversing the parent DOM.
 
 ### KQL assertions
 Use `runSearch()` for server-side validation in tests (150 s budget —

@@ -16,11 +16,18 @@ Write it in Markdown; raw HTML is ignored.
 Anything an administrator has to do before the app works: a dataset to
 point at, a credential to connect, a configuration revision to activate.
 
+## Permissions and storage
+
+Describe required App user access, product calls, outbound hosts, data
+retention and support contacts here before distributing. This starter
+uses Strict mode. The sample backend reads system information. Configuration
+reads datasets and saved searches. Store credentials only in encrypted KV.
+
 ## Development
 
 ```bash
-npm install
-npm run dev        # local dev server
+npm ci
+npm run dev        # connect through Apps → Create App → Live Preview
 npm run package    # build + archive for upload
 npm run deploy     # build, verify, upload, install on Cribl Cloud
 ```

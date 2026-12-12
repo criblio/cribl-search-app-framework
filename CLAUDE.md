@@ -643,46 +643,20 @@ an app uses to register agents with GoatTown (more valuable now, not less), and
 `cell-workspace` is genuinely generic. The harness was the one piece where
 "shared" meant "shared with a single cell that never upgrades".
 
-### The scaffold contract: `skeleton/` is an overlay, not a fork
+### Maintaining the skeleton
 
-The platform scaffolds apps with `npx @cribl/apps create` and keeps them
-current with `apps upgrade`. `skeleton/` is that scaffold plus our
-additions, and it has to stay that way: the previous fork drifted until
-`apps upgrade` could no longer repair it — `vite.config.ts` held the
-watched config files inline rather than in the named
-`WATCHED_CONFIG_FILES` const the live-preview migration edits — and
-backend functions were broken for every generated app until a customer
-reported it.
+Use Node 24. Run `npm run upgrade:scaffold` on a clean branch, review
+migrations, and run `npm run check:scaffold-contract`. Cribl owns the
+managed blocks in both instruction files. The npm version and exported
+`SCAFFOLD_SPEC_VERSION` can differ. Keep project notes outside the markers.
 
-`apps build` bundles each endpoint and `apps package` ships
-`default/backend.yml` beside the bundles, so **an app that does not run
-both cannot deploy a backend endpoint at all.** Live preview is the
-visible symptom; the artifact is the disease.
-
-**`apps upgrade` cannot police the overlay.** It is VERSION-gated: once
-`cribl.createAppScriptVersion` names the current contract it skips every
-migration without reading a file, so deleting the backend plugins from
-`vite.config.ts` leaves it a clean no-op. Verified that way round.
-`npm run check:scaffold-contract` compares against the assets
-`@cribl/apps` actually ships — plugins invoked, files watched, subpaths
-imported, config templates present, contract marker current — and derives
-all of it at check time, so a new platform plugin fails the build on the
-next `@cribl/apps` bump rather than going quietly stale.
-
-Additions on our side are fine; the rule is "everything the platform
-ships is present", never "nothing else is". `resolve.dedupe` in
-`vite.config.ts` is one such addition and is load-bearing: `app-utils`
-peers on React, and two React copies break hooks at runtime.
-
-Two platform behaviors worth knowing before they surprise you:
-
-- **`apps package` increments `package.json` before packing.** A release
-  left to the default attests an artifact one patch ahead of its own tag,
-  so the release-build action takes an `app-version` input that pins it.
-- **`@cribl/apps` pins esbuild ~0.17**, which carries a moderate
-  dev-server advisory. The skeleton's shipped tree stays strict at `low`
-  and is clean; the dev tree is gated at `high`, because nothing in it
-  reaches the packaged app.
+The skeleton loads the pinned CLI's Vite asset and adds React deduplication.
+That asset is internal to the CLI. Test Live Preview and build a fresh
+skeleton on every bump. Check the config path and review dependency
+overrides when Cribl changes its dependencies. The CLI's `apps build`
+bundles backend handlers. Use `apps package --version X.Y.Z` for releases
+to avoid incrementing the tagged version. Inventory grants for new
+features under Strict mode before enabling them.
 
 ### @cribl/app-tooling
 
@@ -692,14 +666,9 @@ platform CLI is by layer: `@cribl/apps` **produces** the artifact
 and delivers** it. Four of the five commands consume an archive, which is
 why only the packer was superseded.
 
-- `cribl-app-package` — **deprecated**; use `apps package`. It cannot
-  ship `config/backend.yml` or the bundles `apps build` produces, so an
-  app with endpoints packs an archive that installs and then 404s; it also
-  drops `policies.yml`, `schedules.yml` and README.md. The warning it
-  prints on every run lists the migration (devDependency `@cribl/apps`,
-  `"package": "apps package"`, app-tooling >= 0.4.2 so deploy follows the
-  version bump). Still works for apps with no backend endpoints that were
-  generated before the contract.
+- `cribl-app-package` is a compatibility wrapper around the consuming
+  project's `@cribl/apps/package`. Use `apps package` in new projects.
+  Promote the exact tested archive because rebuilds can differ.
 - `cribl-app-inspect` — archive shape, manifest, static asset, backend
   manifest/bundle correspondence, and optional proxy policy validation.
   `apps build` and `apps package` run separately, so a manifest can name

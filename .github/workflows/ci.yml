@@ -30,14 +30,7 @@ jobs:
       # the wrong registry installs fine here and 404s inside an app GoatTown
       # generates, because esm.sh mirrors npmjs only.
       - run: npm run check:publish-config
-      # skeleton/ is an overlay on the @cribl/apps scaffold, not a fork. The
-      # previous fork drifted until `apps upgrade` could no longer repair it
-      # and backend live preview was broken for every generated app.
-      #
-      # `apps upgrade` cannot police that: it is VERSION-gated, so once the
-      # contract marker is current it skips every migration without reading a
-      # single file — deleting the backend plugins leaves it a clean no-op.
-      # This compares against the assets @cribl/apps actually ships instead.
+      # Compare the CLI, managed instructions and config with the installed SDK.
       - run: npm run check:scaffold-contract
       # The skeleton pins release-build by SHA, so the workflow and the
       # action it calls are versioned independently and can disagree in
@@ -81,6 +74,18 @@ jobs:
           # manifest/lock pair instead of silently resolving every new app.
           sed -i 's/APPNAME/scaffold-ci/g' package.json package-lock.json
           npm ci --ignore-scripts --no-audit --no-fund
+          # Test resolved plugins, so losing the preview overlay fails CI.
+          node --input-type=module <<'JS'
+          import { resolveConfig } from 'vite';
+          import assert from 'node:assert/strict';
+          const config = await resolveConfig({}, 'serve');
+          const names = config.plugins.map(p => p.name);
+          for (const plugin of ['vite-plugin-package-endpoint', 'inject-script-from-query',
+                                'vite-plugin-backend-watch', 'vite-backend-preview']) {
+            assert.ok(names.includes(plugin), plugin);
+          }
+          assert.ok(config.resolve.dedupe.includes('react'));
+          JS
           # Exercise the documented chart imports in the installed scaffold.
           # The placeholder page never imports /viz, so it cannot catch missing
           # optional D3 peers that break the first real dashboard build.
