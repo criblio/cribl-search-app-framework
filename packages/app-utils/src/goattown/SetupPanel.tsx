@@ -12,7 +12,7 @@
  * from a saved setting.
  */
 import { useEffect, useState } from 'react';
-import { Button } from '@capra/core';
+import { Alert, Button, PasswordField, TextField } from '@capra/core';
 import { useSetup, type SetupStep, type UseSetupOptions } from './useSetup.js';
 import s from './SetupPanel.module.css';
 
@@ -86,18 +86,17 @@ export function SetupPanel({
         ))}
       </ul>
 
-      {setup.error && <div className={s.error}>{setup.error}</div>}
+      {setup.error && <Alert appearance="danger" layout="section">{setup.error}</Alert>}
 
       {setup.step !== 'ready' && (
         <>
           <div className={s.field}>
-            <input
-              className={s.input}
+            <TextField
               type="url"
               inputMode="url"
               placeholder="https://goattown.example.com"
               value={setup.serviceUrl}
-              onChange={(e) => setup.setServiceUrl(e.target.value)}
+              onChange={setup.setServiceUrl}
               aria-label="GoatTown service URL"
             />
             <Button variant="secondary" size="sm" disabled={setup.busy} onClick={() => void setup.saveServiceUrl()}>
@@ -108,13 +107,11 @@ export function SetupPanel({
           {setup.step === 'needs-credential' && (
             <>
               <div className={s.field}>
-                <input
-                  className={s.input}
-                  type="password"
+                <PasswordField
                   autoComplete="off"
                   placeholder="App token"
                   value={token}
-                  onChange={(e) => setToken(e.target.value)}
+                  onChange={setToken}
                   aria-label="App token"
                 />
                 <Button
@@ -127,9 +124,9 @@ export function SetupPanel({
                 </Button>
               </div>
               <div className={s.hint}>
-                The token is written to this app&apos;s key-value store and injected server-side by
-                the platform proxy. It is never read back into the page and never sent from your
-                browser. If your administrator delivers credentials through Connected apps instead,
+                Cribl stores the token in encrypted app KV. The proxy adds it to service
+                requests without sending the stored token back to the browser.
+                If your administrator delivers credentials through Connected apps instead,
                 leave this blank and press Re-check once they have.
               </div>
             </>

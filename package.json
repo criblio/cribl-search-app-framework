@@ -1,7 +1,7 @@
 {
   "name": "cribl-search-app-framework",
   "private": true,
-  "description": "Cribl Search App framework monorepo \u2014 shared libraries published to npm under @criblio",
+  "description": "Cribl Search App framework monorepo — shared libraries published to npm under @criblio",
   "workspaces": [
     "packages/*"
   ],
@@ -10,6 +10,7 @@
   },
   "scripts": {
     "build": "npm run build -w @criblio/agent-protocol && npm run build -w @criblio/app-utils && npm run build -w @criblio/cell-workspace",
+    "test:ui": "playwright test --config ui-tests/playwright.config.mjs",
     "check:publish-config": "node scripts/check-publish-registry.mjs",
     "upgrade:scaffold": "npm install --save-dev --save-exact @cribl/apps@latest && apps upgrade skeleton && npm install --prefix skeleton",
     "check:scaffold-contract": "node scripts/check-scaffold-contract.mjs",
@@ -22,7 +23,11 @@
     }
   },
   "devDependencies": {
+    "@capra/icons": "^1.11.2",
+    "@capra/theme": "^2.0.2",
     "@cribl/apps": "1.4.0",
+    "@playwright/test": "^1.66.0",
+    "vite": "^7.3.8",
     "yaml": "^2.9.0"
   }
 }

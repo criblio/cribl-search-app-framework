@@ -22,9 +22,9 @@
     "test:local": "playwright test --config playwright.local.config.ts"
   },
   "dependencies": {
-    "@capra/core": "^1.15.0",
-    "@capra/icons": "^1.10.1",
-    "@capra/theme": "^1.6.0",
+    "@capra/core": "^1.24.1",
+    "@capra/icons": "^1.11.2",
+    "@capra/theme": "^2.0.2",
     "@criblio/app-utils": "^0.12.6",
     "d3-array": "^3.2.4",
     "d3-force": "^3.0.0",

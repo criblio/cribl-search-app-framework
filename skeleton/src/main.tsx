@@ -5,9 +5,10 @@ import { DatasetProvider } from '@criblio/app-utils/dataset-provider';
 // Capra styles, in this order: theme tokens, icons, components. The app's
 // own stylesheet comes last so its rules win.
 import '@capra/theme/base.css';
+import '@capra/theme/fonts.css';
 import '@capra/icons/styles.css';
 import '@capra/core/styles.css';
-import './styles/global.css';
+import '@criblio/app-utils/styles/base.css';
 import App from './App';
 import { DEFAULT_SETTINGS } from './settings';
 

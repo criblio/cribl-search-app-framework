@@ -39,20 +39,11 @@
 .pending { color: var(--cds-color-fg-subtle); }
 .blocked { color: var(--cds-color-danger); }
 .field {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   gap: var(--cds-space-sm);
   margin-bottom: var(--cds-space-sm);
-}
-.input {
-  flex: 1 1 auto;
-  min-width: 0;
-  padding: 6px 8px;
-  font: inherit;
-  font-size: var(--cds-font-size-sm);
-  color: var(--cds-color-fg);
-  background: var(--cds-color-bg);
-  border: 1px solid var(--cds-color-border);
-  border-radius: var(--cds-radius-sm);
 }
 .hint {
   font-size: var(--cds-font-size-xs);
@@ -65,14 +56,6 @@
   font-size: var(--cds-font-size-xs);
   color: var(--cds-color-fg-subtle);
   margin-top: var(--cds-space-sm);
-}
-.error {
-  padding: var(--cds-space-sm);
-  border-left: 3px solid var(--cds-color-danger);
-  background: var(--cds-color-bg-subtle);
-  font-size: var(--cds-font-size-sm);
-  color: var(--cds-color-danger);
-  margin-bottom: var(--cds-space-sm);
 }
 .actions {
   display: flex;

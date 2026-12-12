@@ -1,8 +1,6 @@
 /* Cribl Design System — subset of --cds* tokens.
    Values extracted from Cribl Search production CSS (2026-04). */
 
-@import url('https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;500;600;700&display=swap');
-
 :root {
   /* Brand */
   --cds-brand-teal: #0cc;
@@ -88,4 +86,27 @@
   --cds-font-family-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
     "Liberation Mono", monospace;
   --cds-space-2xs: 2px;
+}
+
+/* Legacy framework tokens inherit the active Capra palette in dark mode. */
+.dark {
+  --cds-color-bg: var(--cds2-color-background-panel-solid);
+  --cds-color-bg-subtle: var(--cds2-color-background-application);
+  --cds-color-bg-muted: var(--cds2-color-background-neutral-default);
+  --cds-color-fg: var(--cds2-color-foreground-default);
+  --cds-color-fg-muted: var(--cds2-color-foreground-subtle);
+  --cds-color-fg-subtle: var(--cds2-color-foreground-subtle);
+  --cds-color-text: var(--cds-color-fg);
+  --cds-color-border: var(--cds2-color-border-neutral-default);
+  --cds-color-border-subtle: var(--cds2-color-border-neutral-subtle);
+  --cds-color-accent: var(--cds2-color-foreground-accent-default);
+  --cds-color-accent-hover: var(--cds2-color-foreground-accent-strong);
+  --cds-color-accent-subtle: var(--cds2-color-background-accent-subtle);
+  --cds-color-success: var(--cds2-color-foreground-success-default);
+  --cds-color-success-subtle: var(--cds2-color-background-success-subtle);
+  --cds-color-warning: var(--cds2-color-foreground-warning-default);
+  --cds-color-warning-subtle: var(--cds2-color-background-warning-subtle);
+  --cds-color-danger: var(--cds2-color-foreground-danger-default);
+  --cds-color-danger-subtle: var(--cds2-color-background-danger-subtle);
+  --cds-color-error: var(--cds-color-danger);
 }

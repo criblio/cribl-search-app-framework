@@ -174,9 +174,9 @@ describe('setup state is public and holds no secret', () => {
       return json({ message: 'Key not found' }, 404);
     }) as typeof fetch;
 
-    const { kvPutJson, kvPutText } = await import('../kv.js');
+    const { kvPutJson, kvPutSecret } = await import('../kv.js');
     await kvPutJson('goattown-setup', { serviceUrl: 'https://svc.example', stagedRevisionId: 'r1' });
-    await kvPutText('goattown_token', 'SENTINEL_TOKEN_NOT_REAL');
+    await kvPutSecret('goattown_token', 'SENTINEL_TOKEN_NOT_REAL');
 
     const state = written.find((w) => w.url.includes('goattown-setup'));
     expect(state?.body).toContain('serviceUrl');

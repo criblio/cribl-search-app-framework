@@ -7,6 +7,8 @@ See [CLAUDE.md](CLAUDE.md) for full documentation.
 For metric queries, result types and response compatibility, see
 [Metrics queries in apps](docs/metrics.md).
 
+See [Capra components and browser tests](docs/capra.md) for UI changes.
+
 ## Quick start
 
 Use Node 24. For a plain Cribl app, follow the
