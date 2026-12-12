@@ -52,7 +52,7 @@ async function tarText(root, args) {
 /** Inspect an exact Cribl App archive before upload or publication. */
 export async function inspectPack(
   artifactPath,
-  { root = process.cwd(), requireEmptyProxies = false, onlyGetPolicy, proxiesManifest } = {},
+  { root = process.cwd(), requireEmptyProxies = false, onlyGetPolicy, includeGetChildren, proxiesManifest } = {},
 ) {
   if (requireEmptyProxies && proxiesManifest) {
     throw new Error('--require-empty-proxies and --proxies-manifest are mutually exclusive');
@@ -79,13 +79,14 @@ export async function inspectPack(
     if (!files.includes(required)) throw new Error(`pack is missing ${required}`);
   }
 
+  if (includeGetChildren && !onlyGetPolicy) throw new Error('--include-get-children requires --only-get-policy');
   if (onlyGetPolicy !== undefined) {
     const { parse } = await import('yaml');
     if (files.filter(file => file === 'default/policies.yml').length !== 1) {
       throw new Error('Expected exactly one default/policies.yml');
     }
     const contents = await tarText(rootDir, ['-xOzf', artifact, './default/policies.yml']);
-    checkReadPolicy(parse(contents, { maxAliasCount: 0 }), onlyGetPolicy);
+    checkReadPolicy(parse(contents, { maxAliasCount: 0 }), onlyGetPolicy, includeGetChildren);
   }
   const manifest = JSON.parse(await tarText(rootDir, ['-xOzf', artifact, './package.json']));
   if (manifest.name !== sourcePackage.name || manifest.version !== sourcePackage.version) {

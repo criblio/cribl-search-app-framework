@@ -13,7 +13,8 @@ Options:
   --artifact <path>            Deploy an existing .tgz instead of running
                                \`npm run verify\` and \`npm run package\`
   --proxies-manifest <path>    Require the packaged proxies.yml to equal this file
-  --only-get-policy <path>     Require a single GET policy on this literal path
+  --only-get-policy <path>     Require GET on this literal path only
+  --include-get-children       Also require GET on <path>/*
   --require-empty-proxies      Refuse any external proxy capability
   --require-no-policies        Refuse any declared policy
   --no-provision               Skip scripts/provision.ts after install
@@ -27,6 +28,7 @@ const { values } = parseArgsOrExit(process.argv.slice(2), {
     '--artifact': 'string',
     '--proxies-manifest': 'string',
     '--only-get-policy': 'string',
+    '--include-get-children': 'boolean',
     '--require-empty-proxies': 'boolean',
     '--require-no-policies': 'boolean',
     '--no-provision': 'boolean',
@@ -37,6 +39,7 @@ try {
   const result = await deployApp({
     root: process.cwd(),
     artifact: values['--artifact'],
+    includeGetChildren: values['--include-get-children'] === true,
     onlyGetPolicy: values['--only-get-policy'],
     requireEmptyProxies: values['--require-empty-proxies'] === true,
     proxiesManifest: values['--proxies-manifest'],

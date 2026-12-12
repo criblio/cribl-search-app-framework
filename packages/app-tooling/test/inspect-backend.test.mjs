@@ -195,3 +195,22 @@ test('stops before install if the server reports different grants', async t => {
   assert.equal(mock.mock.callCount(), 3);
   await assert.rejects(deployApp({ requireNoPolicies: true, onlyGetPolicy }), /mutually exclusive/);
 });
+
+test('child read permission requires explicit opt-in and exactly the two grants', async t => {
+  const { checkReadPolicy } = await import('../src/read-policy.mjs');
+  const { deployApp } = await import('../src/deploy.mjs');
+  const path = '/m/default_search/search/saved';
+  const base = { object: path, actions: ['GET'] };
+  const child = { object: path + '/*', actions: ['GET'] };
+  const both = { policies: [base, child] };
+  const fx = await archive({ extra: { 'default/policies.yml': JSON.stringify(both) } });
+  t.after(fx.cleanup);
+  await assert.rejects(deployApp({ includeGetChildren: true }), /requires/);
+  await assert.rejects(inspectPack(fx.artifact, { root: fx.root, onlyGetPolicy: path }), /exactly one/);
+  await inspectPack(fx.artifact, { root: fx.root, onlyGetPolicy: path, includeGetChildren: true });
+  checkReadPolicy({ policies: [child, base] }, path, true);
+  for (const policies of [[base], [child], [base, base], [base, child, child],
+    [base, { ...child, actions: ['GET', 'PATCH'] }], [base, { ...child, object: '/m/*' }]]) {
+    assert.throws(() => checkReadPolicy({ policies }, path, true), /collection and child/);
+  }
+});

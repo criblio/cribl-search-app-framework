@@ -50,6 +50,8 @@ export interface DeployAppOptions {
   requireEmptyProxies?: boolean;
   /** Require exactly one policy, GET on this literal product API path. */
   onlyGetPolicy?: string;
+  /** Require exactly one additional GET on onlyGetPolicy + '/*'. */
+  includeGetChildren?: boolean;
   /** Expected proxies.yml, relative to `root`. */
   proxiesManifest?: string;
   requireNoPolicies?: boolean;

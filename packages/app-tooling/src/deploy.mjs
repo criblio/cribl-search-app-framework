@@ -99,6 +99,7 @@ async function preinstallCheck({
   expectedProxies,
   requireNoPolicies,
   onlyGetPolicy,
+  includeGetChildren,
 }) {
   const result = await apiJson({
     baseUrl,
@@ -127,7 +128,7 @@ async function preinstallCheck({
     }
   }
   if (onlyGetPolicy !== undefined) {
-    checkReadPolicy({ policies: item.policies }, onlyGetPolicy);
+    checkReadPolicy({ policies: item.policies }, onlyGetPolicy, includeGetChildren);
   }
   if (requireNoPolicies && hasEntries(item.policies ?? {})) {
     throw new Error(`Preinstall check found undeclared policies: ${JSON.stringify(item.policies)}`);
@@ -255,10 +256,12 @@ export async function deployApp({
   requireEmptyProxies = false,
   proxiesManifest,
   onlyGetPolicy,
+  includeGetChildren,
   requireNoPolicies = false,
   provision = true,
   dryRun = false,
 } = {}) {
+  if (includeGetChildren && !onlyGetPolicy) throw new Error('--include-get-children requires --only-get-policy');
   if (requireNoPolicies && onlyGetPolicy !== undefined) {
     throw new Error('--require-no-policies and --only-get-policy are mutually exclusive');
   }
@@ -293,7 +296,7 @@ export async function deployApp({
   try {
     // Inspection checks the pack identity against package.json, so it runs
     // against the bumped file before a dry run puts the original back.
-    await inspectPack(artifactPath, { root: rootDir, requireEmptyProxies, proxiesManifest, onlyGetPolicy });
+    await inspectPack(artifactPath, { root: rootDir, requireEmptyProxies, proxiesManifest, onlyGetPolicy, includeGetChildren });
   } finally {
     if (packageJsonBefore) {
       // A dry run leaves the checkout as it found it; the throwaway
@@ -349,6 +352,7 @@ export async function deployApp({
     expectedProxies,
     requireNoPolicies,
     onlyGetPolicy,
+    includeGetChildren,
   });
   const installed = await installUploadedPack({ baseUrl, token, source, pkg });
 
