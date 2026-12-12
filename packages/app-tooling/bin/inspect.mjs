@@ -10,12 +10,14 @@ Inspect a packaged app. Defaults to build/<name>-<version>.tgz.
 
 Options:
   --proxies-manifest <path>    Require the packaged proxies.yml to equal this file
+  --only-get-policy <path>     Require a single GET policy on this literal path
   --require-empty-proxies      Refuse any external proxy capability
   -h, --help                   Show this help`;
 
 const { values, positionals } = parseArgsOrExit(process.argv.slice(2), {
   flags: {
     '--proxies-manifest': 'string',
+    '--only-get-policy': 'string',
     '--require-empty-proxies': 'boolean',
   },
   positionals: 1,
@@ -27,6 +29,7 @@ try {
   const artifact = positionals[0] ?? join(root, 'build', `${pkg.name}-${pkg.version}.tgz`);
   const report = await inspectPack(artifact, {
     root,
+    onlyGetPolicy: values['--only-get-policy'],
     requireEmptyProxies: values['--require-empty-proxies'] === true,
     proxiesManifest: values['--proxies-manifest'],
   });

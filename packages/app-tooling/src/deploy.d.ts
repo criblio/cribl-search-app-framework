@@ -48,6 +48,8 @@ export interface DeployAppOptions {
    * (`apps package` increments the version). */
   artifact?: string;
   requireEmptyProxies?: boolean;
+  /** Require exactly one policy, GET on this literal product API path. */
+  onlyGetPolicy?: string;
   /** Expected proxies.yml, relative to `root`. */
   proxiesManifest?: string;
   requireNoPolicies?: boolean;
