@@ -1,9 +1,11 @@
 version: 2
 updates:
   - package-ecosystem: npm
-    directory: /skeleton
+    directories: ["/", "/skeleton"]
     schedule:
       interval: weekly
     groups:
+      cribl-apps:
+        patterns: ["@cribl/apps"]
       template-dependencies:
         patterns: ["*"]

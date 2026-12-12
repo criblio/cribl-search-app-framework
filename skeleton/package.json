@@ -35,8 +35,14 @@
     "react-dom": "^19.0.0",
     "react-router-dom": "^7.0.0"
   },
+  "overrides": {
+    "@cribl/apps": {
+      "esbuild": "0.28.2",
+      "ws": "8.23.2"
+    }
+  },
   "devDependencies": {
-    "@cribl/apps": "1.1.0",
+    "@cribl/apps": "1.4.0",
     "@criblio/app-tooling": "^0.4.2",
     "@eslint/js": "^9.39.4",
     "@playwright/test": "^1.45.0",
@@ -57,6 +63,7 @@
   },
   "cribl": {
     "type": "app",
-    "createAppScriptVersion": "1.1.0"
+    "appAuthMode": "policiesOnly",
+    "createAppScriptVersion": "1.5.0"
   }
 }

@@ -6,16 +6,23 @@
     "packages/*"
   ],
   "engines": {
-    "node": ">=22.13.0"
+    "node": ">=22.23.5"
   },
   "scripts": {
     "build": "npm run build -w @criblio/agent-protocol && npm run build -w @criblio/app-utils && npm run build -w @criblio/cell-workspace",
     "check:publish-config": "node scripts/check-publish-registry.mjs",
+    "upgrade:scaffold": "npm install --save-dev --save-exact @cribl/apps@latest && apps upgrade skeleton && npm install --prefix skeleton",
     "check:scaffold-contract": "node scripts/check-scaffold-contract.mjs",
     "check:action-pins": "node scripts/check-action-pins.mjs"
   },
+  "overrides": {
+    "@cribl/apps": {
+      "esbuild": "0.28.2",
+      "ws": "8.23.2"
+    }
+  },
   "devDependencies": {
-    "@cribl/apps": "1.1.0",
+    "@cribl/apps": "1.4.0",
     "yaml": "^2.9.0"
   }
 }

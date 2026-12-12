@@ -65,6 +65,8 @@ export async function inspectPack(
     .filter(Boolean);
   const files = listing.filter((entry) => !entry.endsWith('/'));
   const unexpected = files.filter((entry) =>
+    entry !== 'default/logo.png' &&
+    !/^default\/agents\/[a-zA-Z0-9_-]+\/agent\.(md|yml)$/.test(entry) &&
     !ROOT_FILES.includes(entry) &&
     !DEFAULT_CONFIG.some((name) => entry === `default/${name}`) &&
     !entry.startsWith('default/backend/') &&

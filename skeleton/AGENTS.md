@@ -11,6 +11,21 @@ Use these flags to choose a different version bump:
 - `npm run package -- --major` increments the major version and resets minor and patch to `0`.
 - `npm run package -- --version X.Y.Z` sets the exact version.
 
+## Author
+
+The `author` field in `package.json` is shown as the app's publisher in the Cribl Marketplace. An app created without an author starts with `"author": ""`. If `author` is empty or missing, fill it in before the app is deployed:
+
+- You can try running `git config user.name` and `git config user.email`, then set `author` to `Name <email>`, for example `"author": "Jane Doe <jane@example.com>"`.
+- If they return nothing, ask the developer for their name and email.
+
+## Logo
+
+Your app can ship a custom logo, which Cribl shows in place of the default App icon. The logo is optional: an app without one shows the default App icon.
+
+- Add the logo as `logo.png` at the project root, not in `public/` or `config/`. `npm run package` packs it where the platform reads it from.
+- It must be a PNG of at most 2 MiB (2,097,152 bytes) and at most 350 × 350 pixels.
+- `npm run package` checks the logo against these limits and fails with an error naming the problem. Live preview runs the same check.
+- To change or remove the logo, replace or delete `logo.png` and ship a new version. Upgrading to a version without `logo.png` restores the default App icon.
 
 ## Global Variables
 
@@ -208,7 +223,7 @@ hooks.slack.com:
 
 Your app can declare which Cribl product API paths it needs to access in `config/policies.yml`. This file lives in your project's `config/` directory and gets packaged with your app. Admins can see exactly which platform resources your app requires at install time.
 
-When an admin shares your app with a user, the declared policies are automatically granted to that user for the duration of any request made through your app. Users with existing role permissions can also access those paths through your app without needing an explicit grant.
+When an admin shares your app with a user, the declared policies are automatically granted to that user for the duration of any request made through your app. Treat `policies.yml` as the complete list of Cribl API paths your app can reach — do not rely on the signed-in user's own role permissions (see **Authorize with policiesOnly** below).
 
 **Schema:**
 
@@ -251,6 +266,14 @@ policies:
 
 **Live preview:** editing `config/policies.yml`, `config/proxies.yml`, `config/schedules.yml`, or `package.json` while running `npm run dev` reloads the app automatically so your changes take effect without a manual refresh.
 
+### Authorize with policiesOnly
+
+New apps use the recommended **`policiesOnly`** authorization mode, which Cribl shows as **Strict mode** on the app's **Permissions** settings tab: the app can call only the Cribl product API paths declared in `config/policies.yml`, and the signed-in user's own role permissions are not available to the app.
+
+**What this means for you:** every Cribl product API path your app calls — frontend or backend — must have a matching entry in `config/policies.yml`. Write your app as if any undeclared path returns `403 Forbidden`, even when the signed-in user has that permission in their own role. A call that succeeds today only because of the user's own role is a bug that will surface as a `403`. Declare paths as you add API calls rather than discovering gaps later.
+
+**Older apps** may still use the signed-in user's own permissions in addition to `policies.yml`. An admin can turn **Strict mode** on or off for an installed app from that **Permissions** tab, so if users report that an app lost access, check whether an admin turned Strict mode on. Write every new app against `policies.yml` alone, under `policiesOnly`.
+
 ## Backend Endpoints
 
 Your app can ship server-side HTTP handlers that run on the Cribl platform, alongside (or instead of) the frontend. Declare them in `config/backend.yml`:
@@ -261,7 +284,7 @@ runtime: js
 endpoints:
   - name: hello
     script: backend/hello.ts
-    # timeout: 30   # optional execution timeout in seconds (1–120, default 30)
+    # timeout: 30   # optional execution timeout in seconds (1–900, default 30)
     # memory: 256   # optional memory ceiling in MB (1–1024, default 256)
 ```
 
@@ -291,11 +314,129 @@ Inside a handler, `fetch()` reaches the Cribl API with relative paths (e.g. `/ap
 
 **Permissions are not declared in `backend.yml`** — it is compute-shape only. Cribl API access lives in `config/policies.yml` and external egress in `config/proxies.yml`; both apply app-wide, to the frontend and every backend endpoint alike. Grant a backend endpoint's Cribl API calls the same way you grant the frontend's.
 
-If your app is frontend-only, delete `config/backend.yml` and the `backend/` directory — the build step becomes a no-op.
+**If your app is frontend-only, delete:**
+- `config/backend.yml`
+- `backend/*`
+- `tsconfig.backend.json`, and its entry in root `tsconfig.json`'s `references`
+- `config/schedules.yml` — schedules are only ever cron calls to a backend endpoint; with no backend the platform never reads this file
+
+Leave the `apps build` step in `package.json` — it's a no-op without a manifest, and removing it breaks a backend added later.
+
+### Lifecycle Hooks (hooks.upgrade / hooks.uninstall)
+
+Your app's backend can also declare handlers the platform calls automatically on two lifecycle
+events — never over HTTP, and never on a cron. Declare them in `config/backend.yml` alongside (or
+instead of) `endpoints`:
+
+```yaml
+# config/backend.yml
+runtime: js
+hooks:
+  upgrade:
+    script: backend/onUpgrade.ts
+    # timeout: 30   # optional execution timeout in seconds (1–300, default 30)
+    # memory: 256   # optional memory ceiling in MB (1–1024, default 256)
+  uninstall:
+    script: backend/onUninstall.ts
+    # timeout: 30   # optional execution timeout in seconds (1–60, default 30)
+    # memory: 256   # optional memory ceiling in MB (1–1024, default 256)
+```
+
+A hooks-only app — no `endpoints` at all — is valid: declare at least one of `hooks.upgrade` or
+`hooks.uninstall` and omit `endpoints` entirely. `hooks`, like `endpoints`, is optional, but the app
+must declare at least one of the two.
+
+Each hook `script` exports the same `onRequest(request, context)` shape an endpoint does, and builds
+through the identical `npm run build` → `apps build` pipeline: bundled into one self-contained
+CommonJS file under `backend-build/`, inlining npm dependencies and relative imports, staying under
+5 MB. The hook names (`upgrade`, `uninstall`) are reserved by the platform — you never choose or
+route to them yourself.
+
+**When each hook runs:**
+- **`upgrade`** — once per upgrade, as soon as the new backend version is live. While the platform
+  still owes your app this hook — from the start of the upgrade's deployment until the hook
+  finishes — the app's `endpoints` are refused with a retryable `503` and its scheduled runs are
+  refused too, so a migration does not run underneath live traffic. Both resume the moment the hook
+  finishes, whether it succeeded or failed. Use it for data migrations against the app's own KV
+  store or external state. The hold is not a lock you can rely on: it lives only in the Leader's
+  memory, so a Leader restart mid-upgrade drops both the pending hook and the hold. Write the
+  migration to tolerate the old and the new data shape anyway, or converge lazily on read.
+- **`uninstall`** — once, before the app's files, roles, secret mappings, and KV store are removed.
+  Use it to clean up anything outside the app's own KV store that uninstall would otherwise orphan
+  (external resources, third-party subscriptions, etc.) — the platform tears down KV state for you.
+
+**Request payload:** the platform `POST`s a JSON body to the hook's `onRequest`, the same way it
+does for an endpoint HTTP request or a scheduled call:
+
+```jsonc
+// hooks.upgrade
+{ "event": "upgrade", "appId": "my-app", "fromVersion": "1.2.0", "toVersion": "1.3.0", "triggeredAt": "2026-01-01T00:00:00.000Z" }
+// hooks.uninstall
+{ "event": "uninstall", "appId": "my-app", "version": "1.3.0", "triggeredAt": "2026-01-01T00:00:00.000Z" }
+```
+
+**Response contract:** a `2xx` response means the hook succeeded; anything else (non-2xx status, a
+thrown error, or exceeding the configured `timeout`) means it failed:
+- A failed `upgrade` hook is logged on the Leader and nothing more. The upgrade itself has already
+  completed, and a failed hook never holds your app's traffic: the `503` is lifted as soon as the
+  hook returns, so the app keeps serving the new version and its schedules fire again. The platform
+  never retries the hook — there is no state for it to roll back to. Detecting and recovering from a
+  half-applied migration is your app's own responsibility.
+- A failed `uninstall` hook does not stop the uninstall by default. The hook always runs before
+  teardown when the app's backend is deployed — `force` never skips it — and `force` is the default
+  for `DELETE /api/v1/apps/{id}`, so a failure is logged on the Leader and the teardown proceeds
+  anyway. A caller that passes `force=false` gets the uninstall refused with a `502` and the app left
+  wholly intact. Don't rely on either behaviour from your app's own code.
+
+**Hooks must be idempotent.** A hook can be invoked more than once over an app's life: every
+upgrade to a new version calls `upgrade` again, and an uninstall refused by a failed hook under
+`force=false` leaves the app installed, so the next uninstall attempt calls `uninstall` again. Write
+both so a repeat call converges to the same end state rather than double-applying a change.
+
+**Permissions are the same as your endpoints.** A hook's `fetch()` calls are authorized the same way
+an endpoint's are — through `config/policies.yml` for the Cribl API and `config/proxies.yml` for
+external egress, both app-wide. A hook never gets the invoking admin's own permissions, only what the
+app itself declares.
+
+**Callback rate limit.** Every `fetch()` a hook (or an endpoint) makes back into the Cribl API counts
+against the same per-installation callback limit — 50 requests/minute by default
+(`apps.appBackendMaxCallbacksPerInstallation`), operator-tunable. A hook that needs to touch many KV
+entries will blow through that limit with one request per key; use the bulk KV operations instead:
+
+| Operation | Method | URL | Body |
+|---|---|---|---|
+| Scan a page of entries | POST | `/api/v1/kvstore/scan` | `{ prefix: 'my/key/prefix', cursor, limit }` — one **page** of `{ key, value }` entries, not the whole prefix |
+| Bulk write | POST | `/api/v1/kvstore/bulk` | a JSON array of `{ key, value }` entries, written in one call |
+
+(Relative paths, as everywhere else in a backend handler — `CRIBL_API_URL` is a frontend-only
+global and the app context comes from the hook's own token.)
+
+`scan` is **cursor-paginated**; it does not return the whole prefix in one call. It answers
+`{ items, count, nextCursor }` — `items` is this page's `{ key, value }` entries in ascending key
+order, `count` is the total the whole prefix would return (not this page's size), and `nextCursor`
+is present **only while more entries remain**. To read a prefix in full, loop: pass the previous
+response's `nextCursor` back as `cursor`, and stop only when `nextCursor` is absent. `limit` caps a
+page at 1000 entries by default (a larger value is clamped to 10000), and a page also closes at
+4 MiB of accumulated value bytes — so a page shorter than `limit` does **not** mean you are done,
+only a missing `nextCursor` does. Treat `nextCursor` as opaque: pass it back verbatim, never
+construct or parse one. Encrypted values are omitted from both `items` and `count`.
+
+`bulk` takes a JSON array of `{ key, value }` objects — at most 10000 per request, duplicate keys
+rejected with a `400`, and no `?encrypted=true` support (an encrypted entry has to be written one
+at a time with `PUT /api/v1/kvstore/{key}`).
+
+Migrating many KV entries in an `upgrade` hook: `scan` the old-shape keys a page at a time,
+transform the page in memory, `bulk`-write the new shape, then follow `nextCursor` and repeat until
+it is absent — a couple of requests per page instead of one `GET`/`PUT` pair per key. Ignoring
+`nextCursor` silently leaves every entry past the first page unmigrated.
+
+**If your app declares neither hook,** omit `hooks` from `config/backend.yml` entirely — there is no
+empty-object placeholder to leave behind.
 
 ### Scheduled Functions (schedules.yml)
 
-Backend endpoints can also run on a cron, via the platform Schedule API. There is no `onSchedule`
+Backend endpoints can also run on a cron, via the platform Schedule API. Schedules require a
+backend — if your app is frontend-only, delete `config/schedules.yml` too. There is no `onSchedule`
 handler and no `schedule:` field on an endpoint in `config/backend.yml` — a schedule is just an
 automatic call to an endpoint you already declared there. The platform POSTs a JSON body to the
 endpoint's `onRequest` at fire time, the same handler it uses for HTTP requests.
@@ -411,7 +552,9 @@ Call `installThemeBridge()` from `src/main.tsx`, before `createRoot(...).render(
 
 ## UI/UX
 
-Unless the user specifies otherwise, use the Capra design system for all UI code as documentated at https://capra.cribl.io/llms.txt.
+Use the Capra design system for all UI code unless the user explicitly opts out.
+
+Before writing any UI or page code, fetch <https://capra.cribl.io/llms.txt> and follow the absolute links it lists — first to the Page Templates index, then to the specific template page for what you're building. Do not skip this fetch: Page Templates define how pages should be structured, and generic React/frontend patterns are not a substitute for them. If more than one template could apply, ask the user which one to use.
 
 **Best Practices**
 
@@ -431,7 +574,7 @@ shell that shape needs; add pages, queries and scheduled searches into it.
 | --- | --- |
 | `src/main.tsx` | Capra styles, root `ResilienceBoundary`, `DatasetProvider defaultDataset={DEFAULT_SETTINGS.dataset}` |
 | `src/App.tsx` | `BrowserRouter basename={window.CRIBL_BASE_PATH}`, Capra `RouterProvider` bridge, a `ResilienceBoundary` per route, catch-all route |
-| `src/routes/paths.ts` | Every shared in-app path. Configuration is `/configuration`: the host shell intercepts any route containing "settings" |
+| `src/routes/paths.ts` | Every shared in-app path. Configuration is `/configuration`: keep existing links stable |
 | `src/components/Sidebar.tsx` | Capra `VerticalNavigation`; items call `navigate()`, never `href` (an `href` reloads the iframe) |
 | `src/settings.ts` | `DEFAULT_SETTINGS` (`dataset`, `searchCadence`, feature switches) and load/save over the framework `/settings` helpers |
 | `src/routes/ConfigurationPage.tsx` | Setup status, dataset picker, cadence picker, `ProvisioningPanel`. Save is disabled when settings fail to load |
@@ -441,233 +584,7 @@ shell that shape needs; add pages, queries and scheduled searches into it.
 | `tests/` | Live Playwright against a workspace (`npm run test:e2e`, needs `.env`) |
 | `tests-local/` | Playwright against `vite preview` with a mocked API (`npm run test:local`, no credentials) |
 
-
-
-# Cribl App Platform Developer Guide
-
-## Global Variables
-
-The following are set on `window` automatically when your app runs inside Cribl. They are read-only and always present.
-
-| Variable | Example | Description |
-|---|---|---|
-| `CRIBL_API_URL` | `https://localhost:9000/api/v1` | Base URL for all Cribl API calls |
-| `CRIBL_BASE_PATH` | `/app-ui/my-app` | The base path your app is mounted at |
-| `getCriblUser` | `() => Promise<CriblUser>` | The signed-in user — see below |
-
-### Signed-in user identity
-
-`window.getCriblUser()` returns a **memoized** Promise resolving to the
-member viewing your app. Available in installed Apps and in Live Preview.
-
-```js
-const user = await window.getCriblUser();
-// { id, username, email?, firstName?, lastName?, initials? }
-```
-
-| Field | Always present | Notes |
-|---|---|---|
-| `id` | yes | Stable member id — the field to key storage on |
-| `username` | yes | Login name |
-| `email` / `firstName` / `lastName` / `initials` | no | May be absent depending on the member record |
-
-Call it once at startup and keep the result — it's memoized, so repeat
-calls are cheap, but threading one value through your app is simpler than
-awaiting a Promise in every component.
-
-The intended use is **distinguishing members**: per-member preferences,
-"last viewed" state, an avatar in the header. Namespace the KV key on
-`user.id`:
-
-```js
-fetch(`${window.CRIBL_API_URL}/kvstore/prefs/${user.id}`, { method: 'PUT', body });
-```
-
-**It is identity, not authorization.** Two limits, and neither has a
-workaround in the app:
-
-- **No roles or permissions.** The platform states this plainly: the call
-  provides identity only. If a feature should be admin-only, the API call
-  behind it must be what enforces that — the proxy injects the caller's
-  auth, so a request the member isn't entitled to make fails on the server.
-  Hiding the button is presentation, not a control.
-- **It does not reach your backend.** This is a browser-side call with no
-  signed token attached, and `proxies.yml` header-injection expressions
-  support only string literals, `kv.<key>`, and concatenation — there is no
-  user context to inject. So a backend of your own can only be *told* who
-  is asking, by a client that could say anything. Use it for separation
-  (each member gets their own drawer), never for isolation (keeping one
-  member out of another's). Keying a *credential* or any secret on a
-  client-asserted id looks like it enforces per-user access while
-  enforcing nothing.
-
-## How API Calls Work (Fetch Proxy)
-
-Your app runs inside a sandboxed iframe. The platform **automatically intercepts all `fetch()` calls** to `CRIBL_API_URL` and proxies them through the parent window. This is transparent to your code — just use `fetch()` normally.
-
-**What the proxy does for you:**
-- Injects authentication headers (your app never sees or handles auth tokens)
-- Rewrites URLs to scope requests to your app's pack
-- Streams responses back to your app
-
-**What this means for your code:**
-- Use `fetch()` as normal — it just works
-- You do NOT need to handle authentication
-- You cannot override or replace `window.fetch` (it is locked)
-- **Every external request is proxied and checked against `config/proxies.yml`.**
-  There is no "direct" path out of the iframe — see below.
-
-### There is no un-proxied egress
-
-A host not declared in `config/proxies.yml` returns
-`403 {"error":"Domain example.com:443 is not declared in proxies.yml"}`.
-Enforced twice — a `fetch`/XHR wrapper in your realm, and the iframe CSP —
-so there is no way around it:
-
-- A `Worker` or child iframe gets an unpatched native `fetch`, but inherits
-  the CSP and still fails (`TypeError`, not a 403). `<img>`/`<script>` are
-  blocked too. Don't spend time here.
-- `localhost`/`127.0.0.1` are unreachable; declaring them dials Cribl's own
-  loopback, not the user's machine. Private IPs are blocked (SSRF).
-- `proxies.yml` is checked at **runtime**, not just packaging: a new host
-  needs a file edit and a repackage, never a setting.
-- The frame's origin is opaque (`self.origin === "null"`, not
-  `location.origin`), so origin-gated APIs are unavailable —
-  `navigator.serviceWorker` throws on *property access*, so feature-detect
-  inside `try`/`catch`.
-
-### URL Rewriting Rules
-
-The proxy applies these rewrites automatically:
-
-| What you call | What actually happens | Why |
-|---|---|---|
-| `fetch(CRIBL_API_URL + '/kvstore/my-key')` | Rewritten to `/api/v1/p/{yourPackId}/kvstore/my-key` | Scopes KV store access to your pack |
-| `fetch(CRIBL_API_URL + '/proxy/some/path')` | Rewritten to `/api/v1/p/{yourPackId}/proxy/some/path` | Scopes proxy calls to your pack |
-| `fetch('https://api.example.com/data')` | Rewritten to `/api/v1/p/{yourPackId}/proxy/api.example.com/data` — **403 unless `api.example.com` is declared in `config/proxies.yml`** | External calls are routed through the platform proxy |
-| `fetch(CRIBL_API_URL + '/search/jobs')` | Passed through as-is | Standard API calls are not rewritten |
-
-**Important:** Your app cannot access other packs' resources. Any request targeting a different pack ID will be rejected.
-
-### Request Timeout
-
-Proxied requests time out after **30 seconds** if no response is received. Use `AbortController` if you need to cancel requests earlier.
-
-## Platform APIs
-
-API endpoint definitions are available in `openapi.json` (if downloaded during project setup).
-
-### Key-Value Store
-
-Each app has a scoped KV store. Use `CRIBL_API_URL` as the base — the proxy handles scoping.
-
-| Operation | Method | URL | Body |
-|---|---|---|---|
-| Get | GET | `CRIBL_API_URL + '/kvstore/the/path/to/key'` | — |
-| Set | PUT | `CRIBL_API_URL + '/kvstore/the/path/to/key'` | value |
-| Delete | DELETE | `CRIBL_API_URL + '/kvstore/the/path/to/key'` | — |
-| List keys | POST | `CRIBL_API_URL + '/kvstore/keys'` | `{ prefix: 'my/key/prefix' }` |
-
-### Config Group Context
-
-Cribl REST API endpoints that don't begin with `/system/` are contextual and can be called in the context of a config group using the prefix `/m/:groupId`. Config groups can be listed using the `/master/groups` endpoint.
-
-Endpoints beginning with `/search/` should ALWAYS use `groupId` set to `default_search` — for example: `/m/default_search/search/jobs`. Never use any other group ID for search endpoints.
-
-When asked to build a feature, always inspect Cribl REST APIs and understand the context of the request before starting to build.
-
-### External API Calls
-
-To call external APIs, just use `fetch()` with the full URL. The platform will automatically route these through your pack's proxy endpoint. The external domain must be declared in your app's `config/proxies.yml`.
-
-### proxies.yml — External Domain Configuration
-
-Your app must declare every external domain it needs to access in `config/proxies.yml`. This file lives in your project's `config/` directory and gets packaged with your app. Admins can see exactly which external endpoints your app communicates with at install time.
-
-**Schema:**
-
-```yaml
-# config/proxies.yml
-# Top-level keys are domain:port pairs (port optional, defaults to 443)
-
-api.openai.com:
-  timeout: 10000          # Optional: request timeout in ms (1000–120000, default 30000)
-
-  paths:                   # Optional: control which URL paths are allowed
-    allowlist:             # Prefix match — request path must start with one of these
-      - /v1/chat/
-      - /v1/models
-    blocklist:             # Prefix match — these paths are always blocked (takes precedence over allowlist)
-      - /v1/admin/
-
-  headers:                 # Optional: control header forwarding and injection
-    inject:                # Headers to add to every outgoing request to this domain
-      x-api-key: "'static-key'"
-      Authorization: "'Bearer ' + kv.openaiApiKey"
-      x-custom: kv.myHeaderValue
-    allowlist:             # Only forward these headers from the original request (supports wildcards)
-      - content-type
-      - accept
-      - x-custom-*
-    blocklist:             # Never forward these headers (takes precedence, supports wildcards)
-      - x-internal-*
-```
-
-**Header injection expressions** support:
-- String literals: `"'my-static-value'"`
-- KV store lookups: `kv.mySecretKey` (resolves encrypted KV values at request time)
-- Concatenation: `"'Bearer ' + kv.apiToken"`
-
-**Security notes:**
-- Sensitive headers (`cookie`, `authorization`, `proxy-authorization`, `host`, `connection`, `transfer-encoding`) are always stripped from the original request before forwarding — use `headers.inject` to set auth headers instead
-- The platform validates target domains against SSRF protections (private/reserved IPs are blocked)
-- Requests are rate-limited per pack (100 requests/minute)
-- All proxied requests use HTTPS
-
-**Example — minimal config for a single API:**
-
-```yaml
-# config/proxies.yml
-api.example.com:
-  headers:
-    inject:
-      Authorization: "'Bearer ' + kv.apiKey"
-```
-
-**Example — multiple domains with path restrictions:**
-
-```yaml
-# config/proxies.yml
-api.openai.com:
-  timeout: 60000
-  paths:
-    allowlist:
-      - /v1/chat/completions
-      - /v1/embeddings
-  headers:
-    inject:
-      Authorization: "'Bearer ' + kv.openaiKey"
-
-hooks.slack.com:
-  paths:
-    allowlist:
-      - /services/
-  headers:
-    inject:
-      Content-Type: "'application/json'"
-```
-
-**How it connects to fetch:** When your app calls `fetch('https://api.openai.com/v1/chat/completions', ...)`, the platform rewrites this to `/api/v1/p/{yourPackId}/proxy/api.openai.com/v1/chat/completions`, looks up `api.openai.com` in your `proxies.yml`, validates the path, injects headers, and forwards the request.
-
-## React Router
-
-When using React Router, set the basename to `window.CRIBL_BASE_PATH`:
-
-```jsx
-<BrowserRouter basename={window.CRIBL_BASE_PATH}>
-```
-
-## Navigation
-
-The platform synchronizes navigation between your app and the parent Cribl UI. If you use `history.pushState()` or `history.replaceState()`, the parent URL bar will update to reflect your app's current route. Navigation changes from the parent are also forwarded to your app as `popstate` events.
-
+Use strict permissions. Inventory the UI and backend methods and paths,
+including calls through shared helpers. Replace sample grants before release.
+Write secrets individually to KV with `?encrypted=true`. Reads are redacted.
+Use host fetch for external HTTPS too. The proxy handles declared hosts.

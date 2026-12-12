@@ -154,3 +154,15 @@ test('still rejects an arbitrary root file', async () => {
     await fx.cleanup();
   }
 });
+
+test('accepts the Cribl logo path but rejects stray files inside agents', async () => {
+  const logo = await archive({ extra: { 'default/logo.png': 'fixture' } });
+  const stray = await archive({ extra: { 'default/agents/demo/.env': 'unexpected' } });
+  try {
+    await inspectPack(logo.artifact, { root: logo.root });
+    await assert.rejects(inspectPack(stray.artifact, { root: stray.root }), /unexpected files/);
+  } finally {
+    await logo.cleanup();
+    await stray.cleanup();
+  }
+});

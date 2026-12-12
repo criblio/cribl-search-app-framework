@@ -13,3 +13,10 @@ policies:
 #     actions: ['GET']
 #   - object: '/products/stream/groups'
 #     actions: ['GET']
+
+  # Configuration loads the dataset picker and previews the empty Search plan.
+  # Add write grants only when introducing managed searches that need them.
+  - object: '/m/default_search/search/datasets'
+    actions: ['GET']
+  - object: '/m/default_search/search/saved'
+    actions: ['GET']

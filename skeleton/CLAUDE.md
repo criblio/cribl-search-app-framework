@@ -1,3 +1,18 @@
+<!-- @cribl/apps:managed:begin -->
+@AGENTS.md
+
+## Claude Code — Capra pages
+
+You do not have Capra memorized. Before any UI/page work:
+1. WebFetch <https://capra.cribl.io/llms.txt>
+2. Follow the absolute Page Templates URL from that index (WebFetch it).
+3. Follow the absolute URL for the chosen template page.
+
+Do not implement a page from generic React/frontend patterns. If the template is unclear, ask.
+
+If WebFetch is unavailable, fall back to `curl -fsSL <url>` via Bash for the same fetches.
+<!-- @cribl/apps:managed:end -->
+
 # APPNAME
 
 A Cribl Search App (Vite + React + TypeScript) that runs inside
@@ -7,17 +22,8 @@ Local dev via `npm run dev`; package for upload with
 
 ## Developing
 
-**Read these before making changes:**
-
-1. **`AGENTS.md`** — Cribl App Platform developer reference (host
-   globals, fetch proxy, proxies.yml, KV store, React Router).
-   This is the official platform API surface.
-2. **Framework `docs/skill.md`** (in
-   `cribl-search-app-framework/docs/skill.md` if you have it
-   checked out, or read it on GitHub) — KQL caveats (crashes,
-   unsupported functions), sandboxed iframe constraints (no
-   downloads, no popups, CSP), scheduled search patterns,
-   provisioning, and UI patterns.
+Follow the imported AGENTS.md and the framework's docs/skill.md for
+Search-specific KQL, scheduling, provisioning and UI conventions.
 
 The skeleton is built to the Cribl App blueprint (fast default views from
 scheduled searches, honest panel states, no hardcoded dataset, one
@@ -79,7 +85,7 @@ The provisioner prints each action:
 Releases are triggered by pushing a `vX.Y.Z` tag — see
 `.github/workflows/release.yml`. CI and release use the same pinned
 framework action for source verification, supply-chain policy,
-deterministic packaging, archive inspection, and release evidence.
+official CLI packaging, archive inspection, and release evidence.
 The release workflow upgrades a validation workspace with that exact
 candidate, attests it, and creates the GitHub Release.
 
@@ -95,7 +101,8 @@ npm run lint          # must pass — what the workflow gates on
 npm test              # unit tests (src/**/__tests__/)
 npx tsc -b            # type-check (solution-style root: --noEmit checks nothing)
 npm run test:local    # mocked-API Playwright resilience specs (tests-local/)
-npm run package       # full build + tgz produced
+version=$(node -p "require('./package.json').version")
+npm run package -- --version "$version"
 ```
 
 If any step fails, do not tag. Fix on `master` first.
