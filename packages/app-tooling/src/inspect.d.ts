@@ -7,6 +7,8 @@ export interface InspectPackOptions {
   requireEmptyProxies?: boolean;
   /** Require exactly one policy, GET on this literal product API path. */
   onlyGetPolicy?: string;
+  /** Require exactly one additional GET on onlyGetPolicy + '/*'. */
+  includeGetChildren?: boolean;
   /** Path (relative to `root`) of an expected proxies.yml to deep-compare
    * against. Mutually exclusive with `requireEmptyProxies`. */
   proxiesManifest?: string;
