@@ -1,4 +1,3 @@
-import { parse } from 'yaml';
 import { checkReadPolicy } from './read-policy.mjs';
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
@@ -81,6 +80,7 @@ export async function inspectPack(
   }
 
   if (onlyGetPolicy !== undefined) {
+    const { parse } = await import('yaml');
     if (files.filter(file => file === 'default/policies.yml').length !== 1) {
       throw new Error('Expected exactly one default/policies.yml');
     }
