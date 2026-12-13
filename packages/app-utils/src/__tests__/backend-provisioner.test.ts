@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  createBackendHttpClient, reconcileBackendBatch, type SearchReceipt,
+  createBackendHttpClient, reconcileBackendBatch, resumeSearchHandoff, type SearchReceipt,
 } from '../backend-provisioner.js';
 import type { ProvisionedSearch } from '../provisioner.js';
 
@@ -176,5 +176,86 @@ describe('backend saved searches', () => {
       status, retryAfter: '30', message: 'Saved-search request failed (' + status + ')',
     });
     expect(env.http).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('single saved-search handoff', () => {
+  const owner = { appId: 'app', installationId };
+  const native = { ...one, appOwner: owner };
+  const plan = { ...config, plan: [one, search('app__other')] };
+  function setup() {
+    const { http, apply } = workspace();
+    const options = { ...owner, id: one.id, verifiedLookups: new Set<string>(),
+      stillApproved: vi.fn(async () => true), record: apply.record };
+    return { http, options, run: () => resumeSearchHandoff(plan, options) };
+  }
+
+  it('recreates just the approved ID and recovers a lost checkpoint without a second POST', async () => {
+    const { http, options, run } = setup();
+    http.mockResolvedValueOnce(new Response(null, { status: 404 }))
+      .mockResolvedValueOnce(new Response(null, { status: 201 }))
+      .mockResolvedValueOnce(page([native])).mockResolvedValueOnce(page([native]));
+    options.record.mockRejectedValueOnce(new Error('interrupted'));
+    await expect(run()).rejects.toThrow('interrupted');
+    expect(await run()).toBe('verified');
+    const path = base + '/' + one.id;
+    expect(http.mock.calls.map(([url, init]) => [url, init.method])).toEqual([
+      [path, 'GET'], [base, 'POST'], [path, 'GET'], [path, 'GET'],
+    ]);
+    expect(JSON.parse(String(http.mock.calls[1][1].body))).toMatchObject(one);
+    expect(options.record).toHaveBeenLastCalledWith({ installationId, definition: one });
+  });
+
+  it('leaves a failed POST for an explicitly reauthorized retry', async () => {
+    const { http, options, run } = setup();
+    const missing = () => new Response(null, { status: 404 });
+    http.mockResolvedValueOnce(missing()).mockResolvedValueOnce(new Response(null, { status: 409 }));
+    await expect(run()).rejects.toMatchObject({ status: 409 });
+    expect(options.record).not.toHaveBeenCalled();
+    expect(http).toHaveBeenCalledTimes(2);
+    http.mockResolvedValueOnce(missing()).mockResolvedValueOnce(new Response(null, { status: 201 }))
+      .mockResolvedValueOnce(page([native]));
+    expect(await run()).toBe('created');
+    expect(options.stillApproved).toHaveBeenCalledTimes(2);
+    expect(options.record).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects occupied legacy, foreign and edited IDs', async () => {
+    for (const row of [one, { ...native, query: 'edited' },
+      { ...native, appOwner: { ...owner, appId: 'other' } },
+      { ...native, appOwner: { ...owner, installationId: 'old' } }]) {
+      const { http, options, run } = setup();
+      http.mockResolvedValueOnce(page([row]));
+      expect(await run()).toBe('review');
+      expect(http).toHaveBeenCalledTimes(1);
+      expect(options.record).not.toHaveBeenCalled();
+    }
+  });
+
+  it('does not turn an ambiguous inventory, denial or rate limit into a create', async () => {
+    for (const response of [page([]), page([one, one]), page([search('wrong')]),
+      new Response(null, { status: 403 }), new Response(null, { status: 429 })]) {
+      const { http, run } = setup();
+      http.mockResolvedValueOnce(response);
+      await expect(run()).rejects.toThrow();
+      expect(http).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('checks the plan, lookup prerequisites, current approval and owner on readback', async () => {
+    const { http, options, run } = setup();
+    await expect(resumeSearchHandoff(plan, { ...options, id: 'app__unknown' })).rejects.toThrow();
+    await expect(resumeSearchHandoff({ ...plan, seedLookups: [{ name: 'state', seedQuery: 'print a=1' }] },
+      options)).rejects.toThrow();
+    expect(http).not.toHaveBeenCalled();
+    const missing = () => new Response(null, { status: 404 });
+    http.mockResolvedValueOnce(missing());
+    options.stillApproved.mockResolvedValueOnce(false);
+    expect(await run()).toBe('expired');
+    expect(http).toHaveBeenCalledTimes(1);
+    http.mockResolvedValueOnce(missing()).mockResolvedValueOnce(new Response(null, { status: 201 }))
+      .mockResolvedValueOnce(page([one]));
+    expect(await run()).toBe('review');
+    expect(options.record).not.toHaveBeenCalled();
   });
 });

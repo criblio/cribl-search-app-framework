@@ -83,6 +83,75 @@ export interface BackendBatchReport {
   state: 'preview' | 'pending' | 'review' | 'current';
 }
 
+function backendPlan(config: ProvisionerConfig) {
+  const desired = typeof config.plan === 'function' ? config.plan() : config.plan;
+  const plan = desired.map(row => ({ ...row, schedule: { ...row.schedule } }));
+  const validation = validateProvisionerPlan({ ...config, guard: undefined }, plan);
+  if (!validation.ok) throw new ProvisionPlanError(validation.problems);
+  if (config.notifications || config.notificationTargets ||
+      plan.some(row => !/^[A-Za-z0-9_-]+$/.test(row.id) || row.schedule.notifications !== undefined)) {
+    throw new Error('Backend batches require simple saved-search IDs and no notification configuration');
+  }
+  return plan;
+}
+
+export interface SearchHandoff {
+  appId: string;
+  installationId: string;
+  id: string;
+  verifiedLookups: ReadonlySet<string>;
+  signal?: AbortSignal;
+  /** Validate trusted approval of this exact server-built definition and
+   * installation. The caller holds an exclusive writer lease throughout. */
+  stillApproved: (target: SearchReceipt) => Promise<boolean>;
+  /** Store idempotently, including after a lost response or checkpoint. */
+  record: (receipt: SearchReceipt) => Promise<void>;
+}
+
+/** Resume one authorized migration. Never patch, delete or adopt legacy rows.
+ * Requires authoritative exact-ID reads and a create-only collection POST. */
+export async function resumeSearchHandoff(
+  config: ProvisionerConfig,
+  options: SearchHandoff,
+): Promise<'created' | 'verified' | 'review' | 'expired'> {
+  const { id, installationId, appId, signal } = options;
+  if (!appId.trim() || !installationId.trim() || !config.prefix.trim() || !id.startsWith(config.prefix)) {
+    throw new Error('Expected an app, installation and scoped handoff ID');
+  }
+  const matches = backendPlan(config).filter(row => row.id === id);
+  const want = matches[0];
+  if (matches.length !== 1 || !want?.schedule.enabled) {
+    throw new Error('Expected exactly one enabled search in the plan for this handoff');
+  }
+  if (config.seedLookups?.some(seed => !options.verifiedLookups.has(seed.name))) {
+    throw new Error('Verify required lookups before a handoff');
+  }
+  const http = createBackendHttpClient({ allowWrites: true, signal });
+  const receipt = () => ({ installationId, definition: { ...want, schedule: { ...want.schedule } } });
+  const read = async () => {
+    type Owned = SavedSearchRow & { appOwner?: { appId?: string; installationId?: string } };
+    const data = await http.get(savedSearchesPath(id)) as { count: number; items: Owned[] };
+    if (data?.count !== 1 || !Array.isArray(data.items) || data.items.length !== 1 ||
+        data.items[0]?.id !== id) throw new Error('Ambiguous handoff inventory');
+    const row = data.items[0];
+    return row.appOwner?.appId === appId && row.appOwner.installationId === installationId &&
+      isSameAsPlan(want, row);
+  };
+  const existing = await read().catch(error => {
+    if (error instanceof BackendRequestError && error.status === 404) return undefined;
+    throw error;
+  });
+  if (existing === false) return 'review';
+  if (await options.stillApproved(receipt()) !== true) return 'expired';
+  signal?.throwIfAborted();
+  if (existing === undefined) {
+    await http.post(savedSearchesPath(), savedSearchBody(want));
+    if (!await read()) return 'review';
+  }
+  await options.record(receipt());
+  return existing ? 'verified' : 'created';
+}
+
 /** A successful batch is checkpointed by the actual server state and
  * verified receipts. No persisted plan or action cursor is ever executed. */
 export async function reconcileBackendBatch(
@@ -94,14 +163,7 @@ export async function reconcileBackendBatch(
       !Number.isSafeInteger(maxRequests) || maxRequests < 1) {
     throw new Error('Expected an installation ID, search prefix and positive request budget');
   }
-  const desired = typeof config.plan === 'function' ? config.plan() : config.plan;
-  const plan = desired.map(row => ({ ...row, schedule: { ...row.schedule } }));
-  const validation = validateProvisionerPlan({ ...config, guard: undefined }, plan);
-  if (!validation.ok) throw new ProvisionPlanError(validation.problems);
-  if (config.notifications || config.notificationTargets ||
-      plan.some(row => !/^[A-Za-z0-9_-]+$/.test(row.id) || row.schedule.notifications !== undefined)) {
-    throw new Error('Backend batches require simple saved-search IDs and no notification configuration');
-  }
+  const plan = backendPlan(config);
   if (apply && config.seedLookups?.some(seed => !apply.verifiedLookups.has(seed.name))) {
     throw new Error('Verify required lookups before applying saved searches');
   }

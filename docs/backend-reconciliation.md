@@ -31,3 +31,32 @@ On `pending`, load the current plan and receipts again on a later invocation. Th
 Errors stop the batch immediately. Inspect `BackendRequestError.status` and `retryAfter`, correct permission failures and respect rate limits before another pass. After an interrupted write, compare the live resource and the last verified receipt before approving any recovery.
 
 Use `@criblio/app-utils/backend-state` for `createStore`, `getCurrentDataset`, `setCurrentDataset` and `subscribeDataset` in query modules shared with a backend. These functions share the browser stores and keep React out of the backend bundle.
+
+## Resume one approved handoff
+
+Use `resumeSearchHandoff(config, options)` only while an authorized migration
+is pending. Keep the normal batch behavior for all other reconciliation.
+The helper validates the full server plan, then reads only the exact
+`options.id`. Other legacy searches can remain in place.
+
+The caller must serialize all writers, verify authoritative item visibility
+and confirm that collection POST cannot overwrite an occupied ID. Check
+notification bindings and save a backup before the separately confirmed
+legacy deletion. The helper performs no deletion. Pass the trusted app and
+installation IDs and the verified lookup names. Implement `stillApproved`
+to check the exact definition, installation, generation and expiry against
+a trusted approval record. A request body or member-writable setting cannot
+establish authorization.
+
+Only an exact 404 permits a single POST after approval. The helper checks the
+native app and installation owner and managed fields before calling the
+idempotent `record` callback. Budget up to three Search calls plus storage.
+A retry after an ambiguous response or failed checkpoint can verify and
+record an existing replacement without another write.
+
+- `review` means an existing definition or owner conflicts. Stop for review.
+- `expired` means approval failed. Do not retry without renewed authorization.
+- `created` and `verified` confirm configuration only. Check a fresh scheduled
+  job and the intended reader's access to its output before advancing.
+- Exceptions stop the handoff. Recheck authorization and live state before
+  retrying. Never launch a handoff solely because a search is absent.
