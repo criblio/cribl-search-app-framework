@@ -10,7 +10,7 @@
  * here was wrong — it produced double-scoped paths that failed.
  */
 
-import { KvError, kvGetJson, kvPutText } from './kv.js';
+import { KvError, kvGetJson, kvPutText, type KvReader } from './kv.js';
 
 export interface AppSettings {
   dataset: string;
@@ -50,6 +50,22 @@ function settingsKey(options?: SettingsKeyOptions): string {
   return key;
 }
 
+export interface LoadSettingsOptions extends SettingsKeyOptions {
+  /** Server or CLI transport. Omit to use the browser host proxy. */
+  reader?: KvReader;
+  signal?: AbortSignal;
+}
+
+async function storedSettings(key: string, options?: LoadSettingsOptions): Promise<Record<string, unknown>> {
+  const result = await kvGetJson<unknown>(key, options?.signal, options?.reader);
+  if (!result.found) return {};
+  const value = result.value;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new KvError(`KV value at ${key} is not an object`, { key, bodyKind: 'json' });
+  }
+  return value as Record<string, unknown>;
+}
+
 /**
  * Load app settings, falling back to `defaults` when the key is absent.
  * Saved values merge over the defaults, so adding a new setting with a
@@ -63,10 +79,9 @@ function settingsKey(options?: SettingsKeyOptions): string {
  */
 export async function loadSettings(
   defaults: AppSettings = DEFAULT_SETTINGS,
-  options?: SettingsKeyOptions,
+  options?: LoadSettingsOptions,
 ): Promise<AppSettings> {
-  const result = await kvGetJson<AppSettings>(settingsKey(options));
-  return result.found ? { ...defaults, ...result.value } : { ...defaults };
+  return { ...defaults, ...await storedSettings(settingsKey(options), options) };
 }
 
 /**
@@ -81,22 +96,7 @@ export async function loadSettings(
  */
 export async function saveSettings(settings: AppSettings, options?: SaveSettingsOptions): Promise<void> {
   const key = settingsKey(options);
-  let body: Record<string, unknown> = settings;
-  if (options?.merge) {
-    // kvGetJson throws KvError for a misroute or any failed read — and that
-    // throw IS the abort: nothing below runs.
-    const current = await kvGetJson<unknown>(key);
-    if (current.found) {
-      const value = current.value;
-      if (!value || typeof value !== 'object' || Array.isArray(value)) {
-        throw new KvError(
-          `KV value at ${key} is not an object, so settings cannot be merged over it; nothing was written`,
-          { key, bodyKind: 'json' },
-        );
-      }
-      body = { ...(value as Record<string, unknown>), ...settings };
-    }
-  }
+  const body = options?.merge ? { ...await storedSettings(key), ...settings } : settings;
   await kvPutText(key, JSON.stringify(body));
 }
 
