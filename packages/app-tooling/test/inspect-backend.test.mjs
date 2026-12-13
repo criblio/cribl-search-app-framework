@@ -214,3 +214,34 @@ test('child read permission requires explicit opt-in and exactly the two grants'
     assert.throws(() => checkReadPolicy({ policies }, path, true), /collection and child/);
   }
 });
+
+test('explicit GET paths match exactly in the archive and server preinstall response', async t => {
+  const { checkReadPolicy, readPolicyOption } = await import('../src/read-policy.mjs');
+  const { deployApp } = await import('../src/deploy.mjs');
+  const paths = ['/search/saved', '/search/saved/*', '/search/datasets/*'];
+  const entries = paths.map(object => ({ object, actions: ['GET'] }));
+  const flags = { '--only-get-paths': paths.join(',') };
+  assert.deepEqual(readPolicyOption(flags), paths);
+  for (const extra of [{ '--only-get-policy': paths[0] }, { '--include-get-children': true }]) {
+    assert.throws(() => readPolicyOption({ ...flags, ...extra }), /cannot be combined/);
+  }
+  const manifest = { policies: entries.toReversed() };
+  for (const bad of [[], [''], ['/m/*/search'], ['/*'], ['/search/:id'], [...paths, paths[0]]]) {
+    assert.throws(() => checkReadPolicy(manifest, bad), /distinct literal/);
+  }
+  assert.throws(() => checkReadPolicy(manifest, paths, true), /distinct literal/);
+  for (const policies of [entries.slice(1), [...entries, entries[0]], [entries[0], entries[1], entries[1]],
+    [...entries.slice(0, 2), { ...entries[2], actions: ['GET', 'POST'] }],
+    [...entries.slice(0, 2), { ...entries[2], object: '/search/*' }]]) {
+    assert.throws(() => checkReadPolicy({ policies }, paths), /specified GET/);
+  }
+  const fx = await archive({ extra: { 'default/policies.yml': JSON.stringify(manifest) } });
+  t.after(fx.cleanup);
+  const options = { root: fx.root, artifact: fx.artifact, onlyGetPolicy: paths };
+  await inspectPack(fx.artifact, options);
+  await writeFile(join(fx.root, '.env'), 'CRIBL_BASE_URL=https://example.invalid\nCRIBL_CLIENT_ID=test\nCRIBL_CLIENT_SECRET=test\n');
+  const replies = [{ access_token: 'test' }, { source: 'test' }, { items: [{ policies: entries.slice(1) }] }];
+  const mock = t.mock.method(globalThis, 'fetch', async () => Response.json(replies.shift()));
+  await assert.rejects(deployApp(options), /specified GET/);
+  assert.equal(mock.mock.callCount(), 3);
+});

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { join } from 'node:path';
 import { readFile } from 'node:fs/promises';
+import { readPolicyOption } from '../src/read-policy.mjs';
 import { parseArgsOrExit } from '../src/cli-args.mjs';
 import { formatInspection, inspectPack } from '../src/inspect.mjs';
 
@@ -11,6 +12,7 @@ Inspect a packaged app. Defaults to build/<name>-<version>.tgz.
 Options:
   --proxies-manifest <path>    Require the packaged proxies.yml to equal this file
   --only-get-policy <path>     Require GET on this literal path only
+  --only-get-paths <paths>     Require this exact comma-separated list of GET paths
   --include-get-children       Also require GET on <path>/*
   --require-empty-proxies      Refuse any external proxy capability
   -h, --help                   Show this help`;
@@ -18,6 +20,7 @@ Options:
 const { values, positionals } = parseArgsOrExit(process.argv.slice(2), {
   flags: {
     '--proxies-manifest': 'string',
+    '--only-get-paths': 'string',
     '--only-get-policy': 'string',
     '--include-get-children': 'boolean',
     '--require-empty-proxies': 'boolean',
@@ -32,7 +35,7 @@ try {
   const report = await inspectPack(artifact, {
     root,
     includeGetChildren: values['--include-get-children'] === true,
-    onlyGetPolicy: values['--only-get-policy'],
+    onlyGetPolicy: readPolicyOption(values),
     requireEmptyProxies: values['--require-empty-proxies'] === true,
     proxiesManifest: values['--proxies-manifest'],
   });
