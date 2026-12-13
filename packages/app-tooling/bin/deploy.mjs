@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readPolicyOption } from '../src/read-policy.mjs';
 import { parseArgsOrExit } from '../src/cli-args.mjs';
 import { deployApp } from '../src/deploy.mjs';
 
@@ -14,6 +15,7 @@ Options:
                                \`npm run verify\` and \`npm run package\`
   --proxies-manifest <path>    Require the packaged proxies.yml to equal this file
   --only-get-policy <path>     Require GET on this literal path only
+  --only-get-paths <paths>     Require this exact comma-separated list of GET paths
   --include-get-children       Also require GET on <path>/*
   --require-empty-proxies      Refuse any external proxy capability
   --require-no-policies        Refuse any declared policy
@@ -27,6 +29,7 @@ const { values } = parseArgsOrExit(process.argv.slice(2), {
     '--dry-run': 'boolean',
     '--artifact': 'string',
     '--proxies-manifest': 'string',
+    '--only-get-paths': 'string',
     '--only-get-policy': 'string',
     '--include-get-children': 'boolean',
     '--require-empty-proxies': 'boolean',
@@ -40,7 +43,7 @@ try {
     root: process.cwd(),
     artifact: values['--artifact'],
     includeGetChildren: values['--include-get-children'] === true,
-    onlyGetPolicy: values['--only-get-policy'],
+    onlyGetPolicy: readPolicyOption(values),
     requireEmptyProxies: values['--require-empty-proxies'] === true,
     proxiesManifest: values['--proxies-manifest'],
     requireNoPolicies: values['--require-no-policies'] === true,

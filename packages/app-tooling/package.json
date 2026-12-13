@@ -1,6 +1,6 @@
 {
   "name": "@criblio/app-tooling",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "type": "module",
   "description": "App inspection, deployment, release, and security tooling for Cribl Apps",
   "exports": {
