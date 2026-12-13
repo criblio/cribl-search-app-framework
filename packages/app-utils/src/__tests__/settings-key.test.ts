@@ -167,3 +167,33 @@ describe('the saved dataset from an app-chosen source', () => {
     expect(getCurrentDataset()).toBe('traces');
   });
 });
+
+describe('injected settings reader', () => {
+  it('shares the browser decoder with app-scoped backend and CLI readers', async () => {
+    delete (globalThis as { window?: unknown }).window;
+    const signal = new AbortController().signal;
+    const settings = await loadSettings({ dataset: 'default' }, {
+      key: 'settings/app', signal,
+      reader: async (key, init) => {
+        expect(key).toBe('settings/app');
+        expect(init.signal).toBe(signal);
+        return new Response('{"dataset":"selected"}');
+      },
+    });
+    expect(settings).toEqual({ dataset: 'selected' });
+    expect(await loadSettings({ dataset: 'default' }, {
+      reader: async () => Response.json({ message: 'Key not found' }, { status: 404 }),
+    })).toEqual({ dataset: 'default' });
+  });
+
+  it('rejects failed reads and non-object settings before applying defaults or merging', async () => {
+    for (const reader of [html404, () => new Response(null, { status: 204 }),
+      () => new Response('invalid'), () => Response.json(null), () => Response.json([]),
+      () => Response.json({ message: 'Key not found' }, { status: 403 })]) {
+      await expect(loadSettings(undefined, { reader: async () => reader() })).rejects.toThrow(KvError);
+      const calls = kv({}, { settings: reader });
+      await expect(saveSettings({ dataset: 'changed' }, { merge: true })).rejects.toThrow(KvError);
+      expect(calls.map(c => c.method)).toEqual(['GET']);
+    }
+  });
+});

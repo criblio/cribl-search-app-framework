@@ -108,16 +108,20 @@ function kvUrl(key: string): string {
   return `${apiUrl()}/kvstore/${key}`;
 }
 
+/** Override only the transport. Preserve status and body for strict classification. */
+export type KvReader = (key: string, init: RequestInit) => Promise<Response>;
+
 /** One KV read, classified: absent, or a 2xx body. Everything else —
  *  a misroute (HTML), a rejected credential, a 5xx — throws `KvError`. */
 async function readKv(
   key: string,
   signal: AbortSignal | undefined,
   accept: string,
+  reader: KvReader = (name, init) => fetch(kvUrl(name), init),
 ): Promise<{ found: false } | { found: true; text: string; status: number; contentType: string | null; kind: string }> {
   let response: Response;
   try {
-    response = await fetch(kvUrl(key), { signal, headers: { accept } });
+    response = await reader(key, { signal, headers: { accept } });
   } catch (error) {
     throw new KvError(`KV read of ${key} failed before reaching the store: ${
       error instanceof Error ? error.message : String(error)}`, { key });
@@ -150,10 +154,9 @@ async function readKv(
  * Absence yields `{found: false}`. Anything else — a misroute, a rejected
  * credential, an unparseable body — throws `KvError`.
  */
-export async function kvGetJson<T>(key: string, signal?: AbortSignal): Promise<KvResult<T>> {
-  const read = await readKv(key, signal, 'application/json');
+export async function kvGetJson<T>(key: string, signal?: AbortSignal, reader?: KvReader): Promise<KvResult<T>> {
+  const read = await readKv(key, signal, 'application/json', reader);
   if (!read.found) return read;
-  if (read.kind === 'empty') return { found: false };
   try {
     return { found: true, value: JSON.parse(read.text) as T };
   } catch {
