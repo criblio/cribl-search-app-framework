@@ -60,6 +60,14 @@ test('both result previews keep duplicate IDs, zero, nested values and limits', 
   await expect(page.getByText('… 1 more row (all fed to the agent)')).toBeVisible();
 });
 
+test('search cards show executed bounds and distinguish failure from empty results', async ({ page }) => {
+  await page.goto('/#search');
+  await expect(page.getByText('dataset="demo"', { exact: true })).toHaveCount(2);
+  await expect(page.getByText('-1h to now · 0 rows · 5ms', { exact: true })).toBeVisible();
+  await expect(page.getByText('Search failed · 5ms', { exact: true })).toBeVisible();
+  await expect(page.getByText('Denied', { exact: true })).toBeVisible();
+});
+
 test('code cards expand and collapse without truncating the source', async ({ page }) => {
   await page.goto('/#code');
   await expect(page.getByText('line 15')).toHaveCount(0);

@@ -26,6 +26,15 @@ function Fixture() {
         <ResultTable rows={rows.slice(0, 2)} maxRows={2} rowCount={3} />
         <MetricsToolCard ui={{ kind: 'metrics', mode: 'discovery', query: '.catalog', rows }} />
       </>;
+    case '#search':
+      return <InvestigatorTranscript entries={['done', 'error'].map(status => ({
+        kind: 'toolCall', id: status, status,
+        call: { function: { name: 'run_search', arguments: JSON.stringify({ query: 'dataset=demo' }) } },
+        result: { ui: {
+          kind: 'search', query: 'dataset="demo"', earliest: '-1h', latest: 'now',
+          durationMs: 5, rows: [], rowCount: 0, error: status === 'error' ? 'Denied' : undefined,
+        } },
+      }))} />;
     case '#code':
       return <InvestigatorTranscript entries={[{
         kind: 'toolCall', id: 'code', call: { function: { name: 'read_file' } },
