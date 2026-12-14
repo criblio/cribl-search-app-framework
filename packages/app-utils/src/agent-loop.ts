@@ -21,6 +21,7 @@ import {
   streamAgent,
   logAgentEvent,
   type AgentContext,
+  type AgentFrame,
   type AgentMessage,
   type AgentRequest,
   type AgentToolCall,
@@ -41,6 +42,8 @@ export type LoopEvent =
   | {
       kind: 'assistantDone';
       turnId: string;
+      /** Drop only the interrupted draft when restarting this turn. */
+      discardDraft?: boolean;
     }
   | {
       kind: 'toolCall';
@@ -114,6 +117,33 @@ export interface RunLoopOptions {
 
 let turnCounter = 0;
 
+// An interrupted response can follow several expensive tool calls. Resend
+// just this request with its original session and completed tool messages.
+// Never replay an auth/HTTP failure, cancellation, or a tool-bearing stream.
+async function* streamTurn(
+  req: AgentRequest,
+  signal: AbortSignal | undefined,
+  restart: () => void,
+): AsyncGenerator<AgentFrame> {
+  let sawTool = false;
+  try {
+    for await (const frame of streamAgent(req, signal)) {
+      if (frame.kind === 'toolCalls' || frame.kind === 'toolResult') sawTool = true;
+      yield frame;
+    }
+  } catch (error) {
+    if (
+      signal?.aborted || sawTool || !(error instanceof Error) ||
+      error.name === 'AbortError' ||
+      !/^(?:network ?error\b|failed to fetch$|fetch failed$|load failed$|terminated$)/i.test(error.message)
+    ) throw error;
+    restart();
+    await new Promise<void>((resolve) => setTimeout(resolve, 500));
+    signal?.throwIfAborted();
+    yield* streamAgent(req, signal);
+  }
+}
+
 function newTurnId(): string {
   turnCounter += 1;
   return `turn-${Date.now()}-${turnCounter}`;
@@ -185,7 +215,11 @@ export async function runInvestigation(opts: RunLoopOptions): Promise<void> {
       const turnStart = Date.now();
       const turnLabel = `turn ${turn + 1} after ${messages.length} prior msgs`;
       try {
-        for await (const frame of streamAgent(req, signal)) {
+        const restart = () => {
+          if (textContent) onEvent({ kind: 'assistantDone', turnId, discardDraft: true });
+          textContent = '';
+        };
+        for await (const frame of streamTurn(req, signal, restart)) {
           if (signal?.aborted) {
             onEvent({ kind: 'done', reason: 'aborted' });
             return;
@@ -345,7 +379,7 @@ export async function runInvestigation(opts: RunLoopOptions): Promise<void> {
     const error = err instanceof Error ? err : new Error(String(err));
     // AbortError is expected when the user navigates away — don't
     // surface it as an error.
-    if (error.name === 'AbortError') {
+    if (signal?.aborted || error.name === 'AbortError') {
       onEvent({ kind: 'done', reason: 'aborted' });
       return;
     }

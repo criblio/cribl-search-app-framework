@@ -85,6 +85,7 @@ export function applyLoopEvent(
     case 'assistantDone': {
       const lastIdx = findLastAssistant(prev, ev.turnId);
       if (lastIdx === -1) return prev;
+      if (ev.discardDraft) return prev.filter((_, index) => index !== lastIdx);
       const next = prev.slice();
       const entry = next[lastIdx] as InvestigatorAssistantEntry;
 

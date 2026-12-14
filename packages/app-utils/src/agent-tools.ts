@@ -118,6 +118,32 @@ interface RunSearchArgs {
   confirmBeforeRunning?: boolean;
 }
 
+/**
+ * The native agent can send a Cribl search header, including inline
+ * time bounds. Only repair an unambiguous leading scope that names
+ * the configured dataset. Never infer missing scopes or edit a
+ * subquery, predicate, comment or string. The caller still validates
+ * the complete pipeline before executing it.
+ */
+function searchHeader(args: RunSearchArgs, dataset: string): RunSearchArgs {
+  const header = /^\s*(?:cribl\s+)?dataset\s*=\s*(["']?)([A-Za-z0-9_-]+)\1(?=\s|\||$)/i.exec(args.query);
+  if (!header || header[2] !== dataset) return args;
+  let rest = args.query.slice(header[0].length);
+  const bounds: Pick<RunSearchArgs, 'earliest' | 'latest'> = {};
+  for (;;) {
+    const match = /^\s+(earliest|latest)\s*=\s*([^\s|]+)/i.exec(rest);
+    if (!match) break;
+    const key = match[1].toLowerCase() as 'earliest' | 'latest';
+    const value = kqlTime(match[2]);
+    if (bounds[key] != null || (args[key] != null && kqlTime(args[key]) !== value)) {
+      throw new Error('Supply ' + key + ' once as a separate run_search argument');
+    }
+    bounds[key] = value;
+    rest = rest.slice(match[0].length);
+  }
+  return { ...args, ...bounds, query: 'dataset="' + dataset + '"' + rest };
+}
+
 interface UpdateContextArgs {
   key: string;
   value: unknown;
@@ -210,6 +236,7 @@ export interface RunSearchDeps {
     earliest: string,
     latest: string,
     limit: number,
+    signal?: AbortSignal,
   ) => Promise<Record<string, unknown>[]>;
   /** Safety gate for agent-authored queries. Throw to block the
    *  query (the message is fed back to the agent so it can
@@ -248,13 +275,14 @@ export function createRunSearchTool(
         throw new Error('run_search.description must be a string');
       }
       const dataset = await deps.datasetId();
-      const normalized = deps.assertSafe(args.query, [dataset]);
-      query = typeof normalized === 'string' ? normalized : args.query;
-      earliest = kqlTime(args.earliest ?? '-15m');
-      latest = kqlTime(args.latest ?? 'now');
+      const search = searchHeader(args, dataset);
+      const normalized = deps.assertSafe(search.query, [dataset]);
+      query = typeof normalized === 'string' ? normalized : search.query;
+      earliest = kqlTime(search.earliest ?? '-15m');
+      latest = kqlTime(search.latest ?? 'now');
       limit = Number(kqlInteger(args.limit ?? 100, { min: 1, max: 1_000 }));
       description = args.description ?? '';
-      const rows = await deps.runQuery(query, earliest, latest, limit);
+      const rows = await deps.runQuery(query, earliest, latest, limit, signal);
       const durationMs = Date.now() - started;
 
       const ui: RunSearchUi = {
