@@ -30,9 +30,23 @@ test('compatibility API ships the official scaffold metadata and agent files', a
     const agent = join(root, 'config', 'agents', 'analyst');
     await mkdir(agent, { recursive: true });
     await writeFile(join(agent, 'agent.md'), 'Analyze metrics');
-    await writeFile(join(agent, 'agent.yml'), 'name: analyst');
+    await writeFile(join(agent, 'agent.yml'), 'description: Analyze metrics\nmodel: default');
+    await writeFile(join(agent, 'policies.yml'), [
+      'policies:',
+      '  - object: /m/default_search/search/jobs',
+      '    actions: [POST]',
+      '  - object: /m/default_search/search/jobs/*/results',
+      '    actions: [GET]',
+    ].join('\n'));
+    await writeFile(join(root, 'config', 'policies.yml'),
+      'policies:\n  - object: /m/default_search/search/datasets/*\n    actions: [GET]\n');
     const artifact = await packageApp(root);
-    const report = await inspectPack(artifact, { root, requireEmptyProxies: true });
+    const report = await inspectPack(artifact, {
+      root, requireEmptyProxies: true, onlyGetPolicy: ['/m/default_search/search/datasets/*'],
+    });
+    assert.ok(report.files.includes('default/agents/analyst/policies.yml'));
+    await assert.rejects(inspectPack(artifact, { root, onlyGetPolicy: ['/m/default_search/search/jobs'] }),
+      /Expected only the specified GET policies/);
     assert.equal(report.manifest.cribl.createAppScriptVersion, SCAFFOLD_SPEC_VERSION);
     assert.ok(report.files.includes('default/agents/analyst/agent.yml'));
     assert.ok(report.files.includes('default/agents/analyst/agent.md'));

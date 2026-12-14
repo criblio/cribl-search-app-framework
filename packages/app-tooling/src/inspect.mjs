@@ -18,6 +18,42 @@ const DEFAULT_CONFIG = ['proxies.yml', 'policies.yml', 'schedules.yml', 'backend
  *  the point of this check is that nothing arrives in the archive by
  *  accident. */
 const ROOT_FILES = ['package.json', 'README.md'];
+const AGENT_FILE = /^default\/agents\/([a-zA-Z0-9_-]+)\/(agent\.md|agent\.yml|policies\.yml)$/;
+
+// Agent grants are scoped separately from default/policies.yml. Keep the
+// host app's read-only check intact even when its agent can submit jobs.
+async function checkAgentPolicies(root, artifact, files) {
+  for (const file of files) {
+    const match = AGENT_FILE.exec(file);
+    if (match?.[2] !== 'policies.yml') continue;
+    const id = match[1];
+    if (!/^[a-z0-9][a-z0-9_-]*$/.test(id) || id.startsWith('cribl')) {
+      throw new Error('Invalid agent ID in ' + file);
+    }
+    for (const name of ['agent.md', 'agent.yml', 'policies.yml']) {
+      const path = 'default/agents/' + id + '/' + name;
+      if (files.filter(f => f === path).length !== 1) throw new Error('Expected exactly one ' + path);
+    }
+    const contents = await tarText(root, ['-xOzf', artifact, './' + file]);
+    const { parse } = await import('yaml');
+    const doc = parse(contents, { maxAliasCount: 0 });
+    if (!Array.isArray(doc?.policies) || Object.keys(doc).length !== 1) {
+      throw new Error('Expected only a policies array in ' + file);
+    }
+    for (const grant of doc.policies) {
+      const object = grant?.object;
+      const methods = grant?.actions;
+      if (typeof object !== 'string' || !/^\/[A-Za-z0-9_-]+(?:\/(?:[A-Za-z0-9_.-]+|\*))*$/.test(object) ||
+          /^\/(?:a|apps|agents|ai\/mcp)(?:\/|$)/.test(object) ||
+          object.split('/').some(part => part === '.' || part === '..') ||
+          !Array.isArray(methods) || !methods.length ||
+          !methods.every(method => ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) ||
+          Object.keys(grant).length !== 2) {
+        throw new Error('Invalid agent grant in ' + file);
+      }
+    }
+  }
+}
 
 /**
  * Endpoint bundle paths declared in a packaged `default/backend.yml`.
@@ -67,7 +103,7 @@ export async function inspectPack(
   const files = listing.filter((entry) => !entry.endsWith('/'));
   const unexpected = files.filter((entry) =>
     entry !== 'default/logo.png' &&
-    !/^default\/agents\/[a-zA-Z0-9_-]+\/agent\.(md|yml)$/.test(entry) &&
+    !AGENT_FILE.test(entry) &&
     !ROOT_FILES.includes(entry) &&
     !DEFAULT_CONFIG.some((name) => entry === `default/${name}`) &&
     !entry.startsWith('default/backend/') &&
@@ -75,6 +111,7 @@ export async function inspectPack(
   if (unexpected.length > 0) {
     throw new Error(`pack contains unexpected files: ${unexpected.join(', ')}`);
   }
+  await checkAgentPolicies(rootDir, artifact, files);
   for (const required of ['package.json', 'default/proxies.yml']) {
     if (!files.includes(required)) throw new Error(`pack is missing ${required}`);
   }
