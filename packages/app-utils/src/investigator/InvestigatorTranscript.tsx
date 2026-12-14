@@ -483,8 +483,13 @@ function SearchCard({
             {args.description || 'Run search'}
           </div>
           <div className={s.toolCallMeta}>
-            {args.earliest ?? '-15m'} to {args.latest ?? 'now'}
-            {ui && ` · ${ui.rowCount} rows · ${ui.durationMs}ms`}
+            {ui?.error ? 'Search failed' : (
+              <>
+                {ui?.earliest ?? args.earliest ?? '-15m'} to {ui?.latest ?? args.latest ?? 'now'}
+                {ui && ` · ${ui.rowCount} ${ui.rowCount === 1 ? 'row' : 'rows'}`}
+              </>
+            )}
+            {ui && ` · ${ui.durationMs}ms`}
           </div>
         </div>
         {entry.status === 'pending' && entry.needsApproval && (
@@ -498,7 +503,7 @@ function SearchCard({
           </div>
         )}
       </div>
-      <pre className={s.toolCallQuery}>{args.query ?? '(no query)'}</pre>
+      <pre className={s.toolCallQuery}>{ui?.query ?? args.query ?? '(no query)'}</pre>
       {ui?.error && <div className={s.toolResultError}>{ui.error}</div>}
       {ui && !ui.error && ui.rows.length > 0 && (
         <ResultTable rows={ui.rows} rowCount={ui.rowCount} />

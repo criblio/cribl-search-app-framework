@@ -50,11 +50,13 @@ it('retries only the interrupted turn, replacing partial text and keeping comple
   expect(events.at(-1)).toMatchObject({ kind: 'done', reason: 'complete' });
 });
 
-it('bounds retries and reports the original turn', async () => {
-  const result = await run(() => { throw new TypeError('Failed to fetch'); });
-  expect(result.requests).toHaveLength(2);
-  expect(result.events.at(-1)).toMatchObject({ kind: 'error', error: { message: expect.stringContaining('turn 1') } });
-});
+it.each(['Failed to fetch', 'Failed to fetch (test-workspace.example.com)'])(
+  'bounds retries for %s and reports the original turn', async (message) => {
+    const result = await run(() => { throw new TypeError(message); });
+    expect(result.requests).toHaveLength(2);
+    expect(result.events.at(-1)).toMatchObject({ kind: 'error', error: { message: expect.stringContaining('turn 1') } });
+  },
+);
 
 it('does not retry a canceled request', async () => {
   const controller = new AbortController();
@@ -69,6 +71,7 @@ it('does not retry a canceled request', async () => {
 it.each([
   () => new Response('Bearer token has expired', { status: 500 }),
   () => new Response('Forbidden', { status: 403 }),
+  () => new Response('Failed to fetch (test-workspace.example.com)', { status: 502 }),
   () => interrupted(call),
   () => interrupted({ role: 'tool', content: 'server result' }),
 ])('does not replay an HTTP error or a tool-bearing response', async (reply) => {
