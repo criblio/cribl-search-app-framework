@@ -103,11 +103,14 @@ export function kqlTime(value: string | number): string {
   throw new KqlSafetyError('search time must be now, a relative duration, or a Unix timestamp');
 }
 
-function maskStrings(input: string): string {
+function maskStrings(input: string, maskComments = false): string {
   let quote: '"' | "'" | null = null;
   let escaped = false;
   let out = '';
-  for (const ch of input) {
+  // Maintain UTF-16 offsets so a masked clause can be checked against
+  // the exact literal at the same position in the source.
+  for (let index = 0; index < input.length; index++) {
+    const ch = input[index];
     if (quote) {
       out += ' ';
       if (escaped) escaped = false;
@@ -115,7 +118,14 @@ function maskStrings(input: string): string {
       else if (ch === quote) quote = null;
       continue;
     }
-    if (ch === '"' || ch === "'") {
+    if (maskComments && ch === '/' && (input[index + 1] === '/' || input[index + 1] === '*')) {
+      const block = input[index + 1] === '*';
+      const end = input.indexOf(block ? '*/' : '\n', index + 2);
+      if (block && end === -1) throw new KqlSafetyError('unterminated KQL comment');
+      const next = end === -1 ? input.length : end + (block ? 2 : 0);
+      out += ' '.repeat(next - index);
+      index = next - 1;
+    } else if (ch === '"' || ch === "'") {
       quote = ch;
       out += ' ';
     } else {
@@ -200,8 +210,7 @@ export function assertReadOnlyKql(
   const query = input.trim();
   if (!query) throw new KqlSafetyError('search query is required');
   if (query.length > 20_000) throw new KqlSafetyError('search query is too long');
-  const noComments = query.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
-  const masked = maskStrings(noComments);
+  const masked = maskStrings(query, true);
   assertBalanced(masked);
   if (masked.includes(';') || /(^|\n)\s*\./.test(masked)) {
     throw new KqlSafetyError('KQL commands and statements are not allowed');
@@ -215,14 +224,14 @@ export function assertReadOnlyKql(
   const anyDataset = allowedDatasets === ANY_DATASET;
   const allowed = anyDataset ? null : new Set(allowedDatasets.map(kqlDatasetId));
   allowed?.add('$vt_results');
-  const clauses = [...query.matchAll(/\bdataset\s*=\s*"([^"]+)"/gi)];
+  const clauses = [...masked.matchAll(/\bdataset\s*=/gi)];
   if (clauses.length === 0) throw new KqlSafetyError('query must use an explicit dataset="…" scope');
-  const maskedDatasetCount = (masked.match(/\bdataset\s*=/gi) ?? []).length;
-  if (clauses.length !== maskedDatasetCount) {
-    throw new KqlSafetyError('dataset scopes must use a double-quoted literal');
-  }
-  for (const match of clauses) {
-    const dataset = match[1];
+  for (const clause of clauses) {
+    // A quoted example in a comment or string cannot stand in for a
+    // different unquoted source elsewhere in the pipeline.
+    const literal = /^\s*"([^"]+)"(?=\s|[|)]|$)/.exec(query.slice(clause.index + clause[0].length));
+    if (!literal) throw new KqlSafetyError('dataset scopes must use a double-quoted literal');
+    const dataset = literal[1];
     if (allowed) {
       if (!allowed.has(dataset)) {
         throw new KqlSafetyError(`dataset ${dataset} is outside the investigation scope`);

@@ -70,7 +70,7 @@ export function runSearchDefinition(
       properties: {
         query: {
           type: 'string',
-          description: 'The KQL query to execute. Must be a valid, read-only Cribl search query.',
+          description: 'Read-only Cribl KQL. Start with dataset="<dataset ID>" using double quotes. Pass earliest and latest separately as tool arguments.',
           minLength: 1,
         },
         ...TIME_PROPS,
