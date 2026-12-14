@@ -167,6 +167,30 @@ test('accepts the Cribl logo path but rejects stray files inside agents', async 
   }
 });
 
+test('only accepts agent policies for a complete agent, with explicit methods and safe product paths', async t => {
+  const policy = 'default/agents/analyst/policies.yml';
+  const siblingFiles = {
+    'default/agents/analyst/agent.md': 'Analyze metrics',
+    'default/agents/analyst/agent.yml': 'description: Analyze metrics\nmodel: default',
+  };
+  const valid = 'policies:\n  - object: /m/default_search/search/jobs/*\n    actions: [GET, DELETE]';
+  const cases = [
+    [{ [policy]: valid }, /Expected exactly one/],
+    [{ ...siblingFiles, [policy]: valid + '\npolicies: []' }, /unique/],
+    [{ ...siblingFiles, [policy]: valid + '\nother: []' }, /only a policies array/],
+    [{ ...siblingFiles, [policy]: valid + '\n    other: true' }, /Invalid agent grant/],
+    [{ ...siblingFiles, [policy]: valid.replace('GET, DELETE', '"*"') }, /Invalid agent grant/],
+    ...['/', '/*', 'search/jobs', '/apps/a', '/agents/x', '/a/x', '/ai/mcp', '/x/../apps', '/x/{id}']
+      .map(path => [{ ...siblingFiles, [policy]: valid.replace('/m/default_search/search/jobs/*', path) },
+        /Invalid agent grant/]),
+  ];
+  for (const [extra, error] of cases) {
+    const fx = await archive({ extra });
+    t.after(fx.cleanup);
+    await assert.rejects(inspectPack(fx.artifact, { root: fx.root }), error);
+  }
+});
+
 test('limits the pack to one literal, read-only grant', async t => {
   const onlyGetPolicy = '/m/default_search/search/saved';
   const valid = 'policies:\n  - object: ' + onlyGetPolicy + '\n    actions: [GET]\n';

@@ -22,3 +22,11 @@ Each entry is a literal path with an optional trailing `/*`. A collection
 and its children are separate grants. Both checks require the exact set in
 any order. Review the scope of each wildcard before deployment. The example
 allows reads across all datasets. Omit the single-path flags in this mode.
+
+## Embedded agents
+
+The inspector accepts an optional `config/agents/<id>/policies.yml` beside
+`agent.md` and `agent.yml`. It checks the grant structure, explicit methods
+and product paths. Review the individual agent grants separately. The
+`--only-get-paths` option constrains the app-level policy file. It does
+not restrict what an agent can do in a write-enabled session.
