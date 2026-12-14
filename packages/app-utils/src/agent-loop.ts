@@ -117,6 +117,11 @@ export interface RunLoopOptions {
 
 let turnCounter = 0;
 
+// The Cribl host appends " (workspace.example.com)" to failed fetches
+// crossing the iframe bridge. Match the transport message at the start
+// only, never a phrase embedded in an HTTP error body.
+const STREAM_DISCONNECT = /^(?:network ?error\b|(?:failed to fetch|fetch failed|load failed|terminated)(?: \([a-z0-9_.:-]+\))?$)/i;
+
 // An interrupted response can follow several expensive tool calls. Resend
 // just this request with its original session and completed tool messages.
 // Never replay an auth/HTTP failure, cancellation, or a tool-bearing stream.
@@ -135,7 +140,7 @@ async function* streamTurn(
     if (
       signal?.aborted || sawTool || !(error instanceof Error) ||
       error.name === 'AbortError' ||
-      !/^(?:network ?error\b|failed to fetch$|fetch failed$|load failed$|terminated$)/i.test(error.message)
+      !STREAM_DISCONNECT.test(error.message)
     ) throw error;
     restart();
     await new Promise<void>((resolve) => setTimeout(resolve, 500));
