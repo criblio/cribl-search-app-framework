@@ -50,6 +50,8 @@ export interface DeployAppOptions {
   requireEmptyProxies?: boolean;
   /** Require GET on one literal path or an exact list of paths (optional trailing /*). */
   onlyGetPolicy?: string | readonly string[];
+  /** Exact comma-separated method and path sets, e.g. GET+POST:/items,GET:/items/*. */
+  onlyGrants?: string;
   /** Require exactly one additional GET on onlyGetPolicy + '/*'. */
   includeGetChildren?: boolean;
   /** Expected proxies.yml, relative to `root`. */

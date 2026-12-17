@@ -269,3 +269,34 @@ test('explicit GET paths match exactly in the archive and server preinstall resp
   await assert.rejects(deployApp(options), /specified GET/);
   assert.equal(mock.mock.callCount(), 3);
 });
+
+test('exact mixed grants constrain both the pack and preinstall response', async t => {
+  const { deployApp } = await import('../src/deploy.mjs');
+  const { checkGrants } = await import('../src/read-policy.mjs');
+  const onlyGrants = 'GET+POST:/saved,GET:/saved/*';
+  const child = { object: '/saved/*', actions: ['GET'] };
+  const entry = { object: '/saved', actions: ['POST', 'GET'] };
+  const manifest = { policies: [child, entry] };
+  checkGrants(manifest, onlyGrants);
+  for (const bad of ['', 'GET:/*', 'GET:/a/*/b', '*:/a', 'get:/a', 'GET+GET:/a',
+    'POST:/a,GET:/a', 'GET:/a:1', 'GET:/a,']) {
+    assert.throws(() => checkGrants(manifest, bad), /explicit methods/);
+  }
+  for (const policies of [[child], [child, child], [entry, child, child],
+    [entry, { ...child, extra: true }], [entry, { ...child, actions: ['GET', 'GET'] }]]) {
+    assert.throws(() => checkGrants({ policies }, onlyGrants), /specified API/);
+  }
+  const fx = await archive({ extra: { 'default/policies.yml': JSON.stringify(manifest) } });
+  t.after(fx.cleanup);
+  const options = { root: fx.root, artifact: fx.artifact, onlyGrants };
+  await inspectPack(fx.artifact, options);
+  await assert.rejects(inspectPack(fx.artifact, { ...options, onlyGrants: 'GET:/saved' }), /specified API/);
+  await assert.rejects(deployApp({ ...options, onlyGetPolicy: '/saved' }), /mutually exclusive/);
+  await assert.rejects(deployApp({ ...options, requireNoPolicies: true }), /mutually exclusive/);
+  await writeFile(join(fx.root, '.env'), 'CRIBL_BASE_URL=https://example.invalid\nCRIBL_CLIENT_ID=test\nCRIBL_CLIENT_SECRET=test\n');
+  const replies = [{ access_token: 'test' }, { source: 'test' },
+    { items: [{ policies: [child, { ...entry, actions: ['GET', 'POST', 'DELETE'] }] }] }];
+  const mock = t.mock.method(globalThis, 'fetch', async () => Response.json(replies.shift()));
+  await assert.rejects(deployApp(options), /specified API/);
+  assert.equal(mock.mock.callCount(), 3);
+});

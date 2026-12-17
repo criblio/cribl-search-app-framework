@@ -30,3 +30,12 @@ The inspector accepts an optional `config/agents/<id>/policies.yml` beside
 and product paths. Review the individual agent grants separately. The
 `--only-get-paths` option constrains the app-level policy file. It does
 not restrict what an agent can do in a write-enabled session.
+
+### Checking mixed API grants
+
+Use `--only-grants 'GET+POST:/m/default_search/search/saved,GET:/m/default_search/search/saved/*'`
+with both `cribl-app-inspect` and `cribl-app-deploy` to check the archive
+and the Leader's preinstall result. Specify each path once. Join its HTTP
+methods with `+`. Only a trailing `/*` may match children. Additional
+grants, duplicate entries and missing methods fail the check. This option
+is mutually exclusive with the other policy guards.

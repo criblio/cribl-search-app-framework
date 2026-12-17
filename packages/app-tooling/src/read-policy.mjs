@@ -34,3 +34,24 @@ export function checkReadPolicy(manifest, path, includeGetChildren = false) {
     ? 'Expected only collection and child GET policies for ' + path
     : 'Expected exactly one GET policy for ' + path);
 }
+
+/** Require an exact method set per path at both trust boundaries. */
+export function checkGrants(manifest, grants) {
+  const invalid = () => { throw new Error('Expected distinct literal paths with explicit methods in --only-grants'); };
+  if (typeof grants !== 'string') invalid();
+  const paths = new Set();
+  const expected = grants.split(',').map(entry => {
+    const [methods, object, ...extra] = entry.split(':');
+    const actions = methods.split('+');
+    if (extra.length || !object || !literal.test(object.replace(/\/\*$/, '')) ||
+        paths.has(object) || actions.length !== new Set(actions).size ||
+        actions.some(a => !['GET', 'POST', 'PATCH', 'PUT', 'DELETE'].includes(a))) invalid();
+    paths.add(object);
+    return { object, actions: actions.sort() };
+  });
+  const actual = manifest?.policies;
+  if (Array.isArray(actual) && isDeepStrictEqual(manifest, { policies: actual }) &&
+      actual.length === expected.length && expected.every(entry => actual.some(item =>
+        Array.isArray(item?.actions) && isDeepStrictEqual({ ...item, actions: item.actions.toSorted() }, entry)))) return;
+  throw new Error('Expected exactly the specified API grants');
+}
