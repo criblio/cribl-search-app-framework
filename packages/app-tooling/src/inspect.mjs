@@ -1,4 +1,4 @@
-import { checkReadPolicy } from './read-policy.mjs';
+import { checkReadPolicy, checkGrants } from './read-policy.mjs';
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
@@ -88,7 +88,7 @@ async function tarText(root, args) {
 /** Inspect an exact Cribl App archive before upload or publication. */
 export async function inspectPack(
   artifactPath,
-  { root = process.cwd(), requireEmptyProxies = false, onlyGetPolicy, includeGetChildren, proxiesManifest } = {},
+  { root = process.cwd(), requireEmptyProxies = false, onlyGetPolicy, onlyGrants, includeGetChildren, proxiesManifest } = {},
 ) {
   if (requireEmptyProxies && proxiesManifest) {
     throw new Error('--require-empty-proxies and --proxies-manifest are mutually exclusive');
@@ -117,13 +117,18 @@ export async function inspectPack(
   }
 
   if (includeGetChildren && !onlyGetPolicy) throw new Error('--include-get-children requires --only-get-policy');
-  if (onlyGetPolicy !== undefined) {
+  if (onlyGrants !== undefined && onlyGetPolicy !== undefined) {
+    throw new Error('--only-grants and GET-only guards are mutually exclusive');
+  }
+  if (onlyGetPolicy !== undefined || onlyGrants !== undefined) {
     const { parse } = await import('yaml');
     if (files.filter(file => file === 'default/policies.yml').length !== 1) {
       throw new Error('Expected exactly one default/policies.yml');
     }
     const contents = await tarText(rootDir, ['-xOzf', artifact, './default/policies.yml']);
-    checkReadPolicy(parse(contents, { maxAliasCount: 0 }), onlyGetPolicy, includeGetChildren);
+    const manifest = parse(contents, { maxAliasCount: 0 });
+    if (onlyGrants !== undefined) checkGrants(manifest, onlyGrants);
+    else checkReadPolicy(manifest, onlyGetPolicy, includeGetChildren);
   }
   const manifest = JSON.parse(await tarText(rootDir, ['-xOzf', artifact, './package.json']));
   if (manifest.name !== sourcePackage.name || manifest.version !== sourcePackage.version) {

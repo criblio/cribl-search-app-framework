@@ -1,4 +1,4 @@
-import { checkReadPolicy } from './read-policy.mjs';
+import { checkReadPolicy, checkGrants } from './read-policy.mjs';
 import { createHash } from 'node:crypto';
 import { access, readFile, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
@@ -99,6 +99,7 @@ async function preinstallCheck({
   expectedProxies,
   requireNoPolicies,
   onlyGetPolicy,
+  onlyGrants,
   includeGetChildren,
 }) {
   const result = await apiJson({
@@ -127,6 +128,7 @@ async function preinstallCheck({
       );
     }
   }
+  if (onlyGrants !== undefined) checkGrants({ policies: item.policies }, onlyGrants);
   if (onlyGetPolicy !== undefined) {
     checkReadPolicy({ policies: item.policies }, onlyGetPolicy, includeGetChildren);
   }
@@ -256,12 +258,16 @@ export async function deployApp({
   requireEmptyProxies = false,
   proxiesManifest,
   onlyGetPolicy,
+  onlyGrants,
   includeGetChildren,
   requireNoPolicies = false,
   provision = true,
   dryRun = false,
 } = {}) {
   if (includeGetChildren && !onlyGetPolicy) throw new Error('--include-get-children requires --only-get-policy');
+  if (onlyGrants !== undefined && (onlyGetPolicy !== undefined || requireNoPolicies)) {
+    throw new Error('--only-grants and other policy guards are mutually exclusive');
+  }
   if (requireNoPolicies && onlyGetPolicy !== undefined) {
     throw new Error('--require-no-policies and --only-get-policy are mutually exclusive');
   }
@@ -296,7 +302,7 @@ export async function deployApp({
   try {
     // Inspection checks the pack identity against package.json, so it runs
     // against the bumped file before a dry run puts the original back.
-    await inspectPack(artifactPath, { root: rootDir, requireEmptyProxies, proxiesManifest, onlyGetPolicy, includeGetChildren });
+    await inspectPack(artifactPath, { root: rootDir, requireEmptyProxies, proxiesManifest, onlyGetPolicy, onlyGrants, includeGetChildren });
   } finally {
     if (packageJsonBefore) {
       // A dry run leaves the checkout as it found it; the throwaway
@@ -352,6 +358,7 @@ export async function deployApp({
     expectedProxies,
     requireNoPolicies,
     onlyGetPolicy,
+    onlyGrants,
     includeGetChildren,
   });
   const installed = await installUploadedPack({ baseUrl, token, source, pkg });

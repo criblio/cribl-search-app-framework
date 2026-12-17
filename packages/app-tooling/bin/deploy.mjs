@@ -15,6 +15,7 @@ Options:
                                \`npm run verify\` and \`npm run package\`
   --proxies-manifest <path>    Require the packaged proxies.yml to equal this file
   --only-get-policy <path>     Require GET on this literal path only
+  --only-grants <grants>       Require exact grants, e.g. GET+POST:/items,GET:/items/*
   --only-get-paths <paths>     Require this exact comma-separated list of GET paths
   --include-get-children       Also require GET on <path>/*
   --require-empty-proxies      Refuse any external proxy capability
@@ -29,6 +30,7 @@ const { values } = parseArgsOrExit(process.argv.slice(2), {
     '--dry-run': 'boolean',
     '--artifact': 'string',
     '--proxies-manifest': 'string',
+    '--only-grants': 'string',
     '--only-get-paths': 'string',
     '--only-get-policy': 'string',
     '--include-get-children': 'boolean',
@@ -43,6 +45,7 @@ try {
     root: process.cwd(),
     artifact: values['--artifact'],
     includeGetChildren: values['--include-get-children'] === true,
+    onlyGrants: values['--only-grants'],
     onlyGetPolicy: readPolicyOption(values),
     requireEmptyProxies: values['--require-empty-proxies'] === true,
     proxiesManifest: values['--proxies-manifest'],

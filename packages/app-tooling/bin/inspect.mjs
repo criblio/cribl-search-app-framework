@@ -12,6 +12,7 @@ Inspect a packaged app. Defaults to build/<name>-<version>.tgz.
 Options:
   --proxies-manifest <path>    Require the packaged proxies.yml to equal this file
   --only-get-policy <path>     Require GET on this literal path only
+  --only-grants <grants>       Require exact grants, e.g. GET+POST:/items,GET:/items/*
   --only-get-paths <paths>     Require this exact comma-separated list of GET paths
   --include-get-children       Also require GET on <path>/*
   --require-empty-proxies      Refuse any external proxy capability
@@ -20,6 +21,7 @@ Options:
 const { values, positionals } = parseArgsOrExit(process.argv.slice(2), {
   flags: {
     '--proxies-manifest': 'string',
+    '--only-grants': 'string',
     '--only-get-paths': 'string',
     '--only-get-policy': 'string',
     '--include-get-children': 'boolean',
@@ -35,6 +37,7 @@ try {
   const report = await inspectPack(artifact, {
     root,
     includeGetChildren: values['--include-get-children'] === true,
+    onlyGrants: values['--only-grants'],
     onlyGetPolicy: readPolicyOption(values),
     requireEmptyProxies: values['--require-empty-proxies'] === true,
     proxiesManifest: values['--proxies-manifest'],
